@@ -1,0 +1,8 @@
+# Gitleaks: regras padrão + exceções explícitas e revisadas.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fixtures de teste marcadas como fictícias e artefatos locais não versionados"
+paths = ['''__pycache__''', '''\.venv/''', '''\.ai-agent/''', '''\.bak$''']
+regexes = ['''ficticio''']

@@ -1,0 +1,56 @@
+# Regras locais do NEXUS (rodam offline: --metrics=off, sem registro remoto).
+rules:
+  - id: nexus-subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: subprocess com shell=True abre injeção de comando; passe argv em lista.
+    pattern: subprocess.$F(..., shell=True, ...)
+  - id: nexus-os-system
+    languages: [python]
+    severity: ERROR
+    message: os.system/os.popen executam via shell; use subprocess com argv em lista.
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+  - id: nexus-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: eval/exec em dado externo executa código arbitrário.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: nexus-pickle-load
+    languages: [python]
+    severity: ERROR
+    message: pickle desserializa código; não use com dado externo.
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+  - id: nexus-yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: yaml.load sem SafeLoader executa construtores arbitrários.
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader)
+  - id: nexus-cookie-without-httponly
+    languages: [python]
+    severity: WARNING
+    message: Set-Cookie de sessão deve ter HttpOnly e SameSite.
+    patterns:
+      - pattern: $H.send_header("Set-Cookie", $V)
+      - metavariable-regex:
+          metavariable: $V
+          regex: '^"[^"]*"$'
+  - id: nexus-sql-fstring-with-param
+    languages: [python]
+    severity: WARNING
+    message: SQL montado com f-string a partir de variável; use parâmetros (? / %s).
+    patterns:
+      - pattern: $C.execute(f"...{$X}...", ...)
+      - metavariable-regex:
+          metavariable: $C
+          regex: '(cur|cursor|conn|connection|db|_conn)$'
+      - metavariable-regex:
+          metavariable: $X
+          regex: '^(query|text|value|name|title|user|email|payload|params?|data)$'

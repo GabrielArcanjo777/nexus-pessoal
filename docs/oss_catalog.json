@@ -1,0 +1,166 @@
+{
+  "versao_schema": 1,
+  "origem": "Projetos citados no plano mestre NEXUS v1.4. Nenhuma avaliação foi feita: todos os campos estão em aberto.",
+  "regras": [
+    "Nenhum projeto é incorporado por presunção; cada um passa por avaliação campo a campo.",
+    "Campo de avaliação começa como nao_verificado e só vira verificado com evidência registrada.",
+    "Projeto sem licença verificada não pode ser recomendado para incorporação.",
+    "decisao só deixa de ser pendente por revisão humana."
+  ],
+  "projetos": [
+    {
+      "id": "langgraph",
+      "nome": "LangGraph",
+      "categoria": "orquestracao_agentes",
+      "url": "https://github.com/langchain-ai/langgraph",
+      "url_verificada": false,
+      "motivo_no_plano": "Citado no plano mestre v1.4; motivo a confirmar na revisão.",
+      "licenca": { "spdx": null, "status": "nao_verificada", "nota": null },
+      "avaliacao": {
+        "relevancia": { "status": "nao_verificado", "nota": null },
+        "maturidade": { "status": "nao_verificado", "nota": null },
+        "manutencao": { "status": "nao_verificado", "nota": null },
+        "comunidade": { "status": "nao_verificado", "nota": null },
+        "seguranca": { "status": "nao_verificado", "nota": null },
+        "dependencias": { "status": "nao_verificado", "nota": null },
+        "desempenho": { "status": "nao_verificado", "nota": null },
+        "compatibilidade": { "status": "nao_verificado", "nota": null },
+        "custo_manutencao": { "status": "nao_verificado", "nota": null },
+        "beneficio_vs_atual": { "status": "nao_verificado", "nota": null }
+      },
+      "decisao": "pendente"
+    },
+    {
+      "id": "llamaindex",
+      "nome": "LlamaIndex",
+      "categoria": "indexacao_rag",
+      "url": "https://github.com/run-llama/llama_index",
+      "url_verificada": false,
+      "motivo_no_plano": "Citado no plano mestre v1.4; motivo a confirmar na revisão.",
+      "licenca": { "spdx": null, "status": "nao_verificada", "nota": null },
+      "avaliacao": {
+        "relevancia": { "status": "nao_verificado", "nota": null },
+        "maturidade": { "status": "nao_verificado", "nota": null },
+        "manutencao": { "status": "nao_verificado", "nota": null },
+        "comunidade": { "status": "nao_verificado", "nota": null },
+        "seguranca": { "status": "nao_verificado", "nota": null },
+        "dependencias": { "status": "nao_verificado", "nota": null },
+        "desempenho": { "status": "nao_verificado", "nota": null },
+        "compatibilidade": { "status": "nao_verificado", "nota": null },
+        "custo_manutencao": { "status": "nao_verificado", "nota": null },
+        "beneficio_vs_atual": { "status": "nao_verificado", "nota": null }
+      },
+      "decisao": "pendente"
+    },
+    {
+      "id": "langfuse",
+      "nome": "Langfuse",
+      "categoria": "observabilidade",
+      "url": "https://github.com/langfuse/langfuse",
+      "url_verificada": false,
+      "motivo_no_plano": "Citado no plano mestre v1.4; motivo a confirmar na revisão.",
+      "licenca": { "spdx": null, "status": "nao_verificada", "nota": "Verificar a licença do núcleo e de eventuais diretórios separados antes de qualquer uso." },
+      "avaliacao": {
+        "relevancia": { "status": "nao_verificado", "nota": null },
+        "maturidade": { "status": "nao_verificado", "nota": null },
+        "manutencao": { "status": "nao_verificado", "nota": null },
+        "comunidade": { "status": "nao_verificado", "nota": null },
+        "seguranca": { "status": "nao_verificado", "nota": null },
+        "dependencias": { "status": "nao_verificado", "nota": null },
+        "desempenho": { "status": "nao_verificado", "nota": null },
+        "compatibilidade": { "status": "nao_verificado", "nota": null },
+        "custo_manutencao": { "status": "nao_verificado", "nota": null },
+        "beneficio_vs_atual": { "status": "nao_verificado", "nota": null }
+      },
+      "decisao": "pendente"
+    },
+    {
+      "id": "deepeval",
+      "nome": "DeepEval",
+      "categoria": "avaliacao",
+      "url": "https://github.com/confident-ai/deepeval",
+      "url_verificada": false,
+      "motivo_no_plano": "Citado no plano mestre v1.4; motivo a confirmar na revisão.",
+      "licenca": { "spdx": null, "status": "nao_verificada", "nota": null },
+      "avaliacao": {
+        "relevancia": { "status": "nao_verificado", "nota": null },
+        "maturidade": { "status": "nao_verificado", "nota": null },
+        "manutencao": { "status": "nao_verificado", "nota": null },
+        "comunidade": { "status": "nao_verificado", "nota": null },
+        "seguranca": { "status": "nao_verificado", "nota": null },
+        "dependencias": { "status": "nao_verificado", "nota": null },
+        "desempenho": { "status": "nao_verificado", "nota": null },
+        "compatibilidade": { "status": "nao_verificado", "nota": null },
+        "custo_manutencao": { "status": "nao_verificado", "nota": null },
+        "beneficio_vs_atual": { "status": "nao_verificado", "nota": null }
+      },
+      "decisao": "pendente"
+    },
+    {
+      "id": "playwright",
+      "nome": "Playwright",
+      "categoria": "automacao_navegador",
+      "url": "https://github.com/microsoft/playwright",
+      "url_verificada": false,
+      "motivo_no_plano": "Citado no plano mestre v1.4; motivo a confirmar na revisão.",
+      "licenca": { "spdx": null, "status": "nao_verificada", "nota": null },
+      "avaliacao": {
+        "relevancia": { "status": "nao_verificado", "nota": null },
+        "maturidade": { "status": "nao_verificado", "nota": null },
+        "manutencao": { "status": "nao_verificado", "nota": null },
+        "comunidade": { "status": "nao_verificado", "nota": null },
+        "seguranca": { "status": "nao_verificado", "nota": null },
+        "dependencias": { "status": "nao_verificado", "nota": null },
+        "desempenho": { "status": "nao_verificado", "nota": null },
+        "compatibilidade": { "status": "nao_verificado", "nota": null },
+        "custo_manutencao": { "status": "nao_verificado", "nota": null },
+        "beneficio_vs_atual": { "status": "nao_verificado", "nota": null }
+      },
+      "decisao": "pendente"
+    },
+    {
+      "id": "ollama",
+      "nome": "Ollama",
+      "categoria": "inferencia_local",
+      "url": "https://github.com/ollama/ollama",
+      "url_verificada": false,
+      "motivo_no_plano": "Citado no plano mestre v1.4; motivo a confirmar na revisão.",
+      "licenca": { "spdx": null, "status": "nao_verificada", "nota": null },
+      "avaliacao": {
+        "relevancia": { "status": "nao_verificado", "nota": null },
+        "maturidade": { "status": "nao_verificado", "nota": null },
+        "manutencao": { "status": "nao_verificado", "nota": null },
+        "comunidade": { "status": "nao_verificado", "nota": null },
+        "seguranca": { "status": "nao_verificado", "nota": null },
+        "dependencias": { "status": "nao_verificado", "nota": null },
+        "desempenho": { "status": "nao_verificado", "nota": null },
+        "compatibilidade": { "status": "nao_verificado", "nota": null },
+        "custo_manutencao": { "status": "nao_verificado", "nota": null },
+        "beneficio_vs_atual": { "status": "nao_verificado", "nota": null }
+      },
+      "decisao": "pendente"
+    },
+    {
+      "id": "n8n",
+      "nome": "n8n",
+      "categoria": "automacao_workflows",
+      "url": "https://github.com/n8n-io/n8n",
+      "url_verificada": false,
+      "motivo_no_plano": "Citado no plano mestre v1.4; motivo a confirmar na revisão.",
+      "licenca": { "spdx": null, "status": "nao_verificada", "nota": "Verificar se a licença do repositório é de código aberto aprovado pela OSI ou de uso restrito, antes de qualquer decisão." },
+      "avaliacao": {
+        "relevancia": { "status": "nao_verificado", "nota": null },
+        "maturidade": { "status": "nao_verificado", "nota": null },
+        "manutencao": { "status": "nao_verificado", "nota": null },
+        "comunidade": { "status": "nao_verificado", "nota": null },
+        "seguranca": { "status": "nao_verificado", "nota": null },
+        "dependencias": { "status": "nao_verificado", "nota": null },
+        "desempenho": { "status": "nao_verificado", "nota": null },
+        "compatibilidade": { "status": "nao_verificado", "nota": null },
+        "custo_manutencao": { "status": "nao_verificado", "nota": null },
+        "beneficio_vs_atual": { "status": "nao_verificado", "nota": null }
+      },
+      "decisao": "pendente"
+    }
+  ]
+}
