@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-pessoal"
+version = "1.0.0"
+description = "NEXUS — workspace de IA local com memória persistente e contexto contínuo (AOP)"
+requires-python = ">=3.11"
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
+authors = [{ name = "Gabriel Arcanjo" }]
+dependencies = [
+  "argon2-cffi>=23.1",
+  "cryptography>=42",
+]
+
+[project.optional-dependencies]
+treesitter = ["tree-sitter-language-pack>=0.9"]
+postgres = ["psycopg[binary]>=3.2"]
+# No Linux a janela usa Qt (rodas pip, sem depender do GTK do sistema).
+desktop = [
+  "pywebview>=5.0; sys_platform != 'linux'",
+  "pywebview[qt]>=5.0; sys_platform == 'linux'",
+]
+build = [
+  "pywebview>=5.0; sys_platform != 'linux'",
+  "pywebview[qt]>=5.0; sys_platform == 'linux'",
+  "pyinstaller>=6.6",
+]
+dev = ["ruff>=0.8", "pre-commit>=4", "playwright>=1.49"]
+
+[project.scripts]
+nexus = "agent.desktop:run"
+
+[tool.setuptools.packages.find]
+include = ["agent", "agent.*"]
+
+[tool.setuptools.package-data]
+agent = ["graph_template.html"]
+"agent.static" = ["*.jpg"]
+"agent.static.fonts" = ["*.woff2"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = ["*.bak", "build", "dist"]
+
+[tool.ruff.lint]
+# Conjunto conservador: erros reais (sintaxe, nome indefinido), imports mortos e
+# armadilhas conhecidas. Estilo não é imposto para não reescrever 35 mil linhas.
+select = ["E9", "F63", "F7", "F82", "F401", "F811", "B006", "B008", "S307", "S602", "S605"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+"tests/**" = ["S"]
