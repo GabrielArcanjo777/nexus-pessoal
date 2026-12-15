@@ -95,4 +95,8 @@ jobs:
       - name: Publicar Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" pacotes/* --repo "${{ github.repository }}" --title "NEXUS Pessoal ${{ github.ref_name }}" --notes "Pacotes para Windows, macOS e Linux. Aplicativo não assinado: o sistema pode exibir um aviso na primeira abertura."
+        run: |
+          gh release create "${{ github.ref_name }}" pacotes/* \
+            --repo "${{ github.repository }}" \
+            --title "NEXUS Pessoal ${{ github.ref_name }}" \
+            --notes "Pacotes para Windows, macOS e Linux. Aplicativo não assinado: o sistema pode exibir um aviso na primeira abertura."
