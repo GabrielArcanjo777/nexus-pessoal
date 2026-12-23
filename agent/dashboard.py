@@ -1254,14 +1254,14 @@ def handler(storage: Storage, vault: str | Path | None = None, provider_registry
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
             super().end_headers()
 
-        def _send(self, body: bytes, content_type: str, status: int = 200) -> None:
+        def _send(self, body: bytes, content_type: str, status: int = 200, regras: str = "") -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" + regras)
             self.end_headers()
             self.wfile.write(body)
 
@@ -1489,8 +1489,6 @@ def handler(storage: Storage, vault: str | Path | None = None, provider_registry
                         skill_count = len(engine.skill_registry)
                         learning_backend = type(engine.learning.history).__name__
                         agent_dir = Path(__file__).resolve().parent
-                        orchestration_exists = (agent_dir / "agent_orchestration.py").is_file()
-                        capability_hub_exists = (agent_dir / "capability_hub.py").is_file()
                         oss_catalog_exists = (agent_dir / "oss_catalog.py").is_file()
                         recommendable = catalog.recommendable()
                         api_providers = [
@@ -1513,8 +1511,6 @@ def handler(storage: Storage, vault: str | Path | None = None, provider_registry
                             {"id":"benchmark","name":"Outcome Benchmark","phase":"QUALIDADE","status":"Integrado","tone":"good","detail":"Critérios de qualidade por domínio e critérios de aceite do AOP."},
                             {"id":"adaptive","name":"Adaptive Learning","phase":"APRENDIZADO","status":("Histórico em memória" if learning_backend == "InMemoryHistory" else "Histórico persistente"),"tone":("warn" if learning_backend == "InMemoryHistory" else "good"),"detail":f"Backend atual: {learning_backend}; registros locais persistem entre reinícios, sem armazenar prompts ou respostas."},
                             {"id":"planner","name":"Excellence Planner","phase":"PLANEJAMENTO","status":("Integrado" if engine.planner is not None else "Não conectado"),"tone":("good" if engine.planner is not None else "off"),"detail":"Gera etapas, dependências, agentes requeridos e validações proporcionais."},
-                            {"id":"orchestration","name":"Agent Orchestration","phase":"EXECUÇÃO","status":("Disponível no código; não integrado" if orchestration_exists else "Não disponível"),"tone":"off","detail":"A execução multiagente com ownership, checkpoints e paralelismo ainda não está ligada ao Planner."},
-                            {"id":"capability_hub","name":"Capability Hub","phase":"EXTENSIBILIDADE","status":("Disponível no código; não integrado" if capability_hub_exists else "Não disponível"),"tone":"off","detail":"Descoberta e composição de capacidades ainda não entram no fluxo principal."},
                             {"id":"oss_catalog","name":"Open Source Catalog","phase":"EXTENSIBILIDADE","status":("Disponível no código; não integrado" if oss_catalog_exists else "Não disponível"),"tone":"off","detail":"Catálogo local de projetos open source ainda não é consultado pelo Planner."},
                             {"id":"gateway","name":"Provider Gateway","phase":"INTEGRAÇÕES","status":"Conversas e turnos integrados","tone":"good","detail":"Conversas persistentes, histórico entre turnos e envio protegido por origem local, CSRF e confirmação humana."},
                             {"id":"external","name":"Claude API / OpenAI API","phase":"PROVEDORES","status":external_status,"tone":("good" if api_configured else "warn"),"detail":"Anthropic Messages API e OpenAI Responses API estao disponiveis no backend. Cada cliente usa sua propria API key e paga diretamente ao provedor; assinaturas pessoais nao sao reutilizadas. O envio exige confirmacao humana e protecao CSRF/origem local."},

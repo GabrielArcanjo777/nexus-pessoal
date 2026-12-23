@@ -36,13 +36,12 @@ class DashboardCapabilitiesTests(unittest.TestCase):
         status = self.get_json("/api/status")
         modules = {item["id"]: item for item in status["modules"]}
 
-        self.assertEqual(len(modules), 14)
+        self.assertEqual(len(modules), 12)
         self.assertEqual(modules["context"]["tone"], "good")
         self.assertEqual(modules["planner"]["status"], "Integrado")
         self.assertEqual(modules["router"]["status"], "Sem modelos verificados")
         self.assertEqual(modules["skills"]["status"], "Nenhuma skill cadastrada")
         self.assertEqual(modules["adaptive"]["status"], "Histórico persistente")
-        self.assertEqual(modules["orchestration"]["tone"], "off")
         self.assertIn("API BYOK", modules["external"]["status"])
         self.assertIn("API key", modules["external"]["detail"])
         self.assertEqual(

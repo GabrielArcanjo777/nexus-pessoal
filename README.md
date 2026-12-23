@@ -84,8 +84,14 @@ Cada pergunta conta no limite de todas.
    uma IA revisa. O que não encaixa volta para conserto uma vez; o que sobrar aparece na tela.
 
 Dá para parar e continuar sem refazer o que está pronto, pedir mudanças, abrir a pasta ou
-baixar o ZIP. Cada construção é uma versão nova, e a anterior fica guardada. O NEXUS só
-grava os arquivos: nada do que as IAs escrevem é executado.
+baixar o ZIP. Cada construção é uma versão nova, e a anterior fica guardada. **Ver
+funcionando** abre o site pronto dentro do NEXUS e mostra os erros que só aparecem rodando.
+Ele roda separado: não alcança a página do NEXUS, as chaves nem as anotações. Fora essa
+prévia, nada do que as IAs escrevem é executado.
+
+Vale a pena? Em 5 sites pequenos, não: uma IA sozinha acertou o mesmo (40 de 40
+checagens), em 97 s contra 163 s e por um terço do custo. Os números e os limites da
+medida estão em [docs/PROVA.md](docs/PROVA.md).
 
 **Copiar e colar** monta o texto para usar em qualquer outra IA.
 

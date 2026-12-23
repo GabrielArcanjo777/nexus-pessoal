@@ -1,12 +1,14 @@
 """Várias IAs construindo um projeto só. As IAs aqui são de mentira; as regras são as de verdade."""
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import re
 import threading
 import time
 import unittest
+import urllib.parse
 import zipfile
 from unittest import mock
 
@@ -16,6 +18,7 @@ from agent import caderno_web
 from agent.conexoes import Falha
 from agent.conversa import Conversas, Ocupada
 from agent.ias import Ias
+from agent.previa import pagina_de
 from agent.obra import _PREGUICA, Obras, caminho_bom, conferir_arquivos, ler_arquivos, ler_plano
 
 PLANO = {"resumo": "Site da loja", "combinado": "A classe do botão é .comprar", "partes": [
@@ -336,6 +339,60 @@ class ConstruirTest(Base):
 
 
 class RotasConstruirTest(Servidor):
+    def buscar(self, endereco, **cabecalhos):
+        partes = urllib.parse.urlparse(endereco)
+        conexao = http.client.HTTPConnection("127.0.0.1", partes.port, timeout=10)
+        try:
+            conexao.request("GET", partes.path, headers={"Host": partes.netloc, **cabecalhos})
+            resposta = conexao.getresponse()
+            return resposta.status, resposta.getheader("Content-Type"), resposta.read(), resposta.getheader("Content-Security-Policy")
+        finally:
+            conexao.close()
+
+    def test_previa_roda_separada(self):
+        self.pedir("POST", "/api/caderno/projetos", {"nome": "Loja"})
+        self.assertEqual(self.pedir("POST", "/api/caderno/obra-previa", {"projeto": "loja"})[0], 404)
+        pasta = self.dados / "obras" / "loja" / "v1"
+        (pasta / "arquivos" / "js").mkdir(parents=True)
+        (pasta / "arquivos" / "index.html").write_text("<!doctype html>\n<html><head><title>Pão</title></head></html>", encoding="utf-8")
+        (pasta / "arquivos" / "js" / "a.js").write_text("const a = 1;")
+        (pasta / "obra.json").write_text(json.dumps({"versao": 1, "estado": "pronta", "partes": [], "contexto": "segredo", "resumo": "", "pedido": "x", "problemas": [], "fora": {}, "erro": ""}))
+        self.assertEqual(json.loads(self.pedir("GET", "/api/caderno/obra?projeto=loja")[1])["obra"]["pagina"], "index.html")
+        endereco = json.loads(self.pedir("POST", "/api/caderno/obra-previa", {"projeto": "loja"})[1])["endereco"]
+        self.assertNotIn(f":{self.servidor.server_port}/", endereco)
+        self.assertEqual(json.loads(self.pedir("POST", "/api/caderno/obra-previa", {"projeto": "loja"})[1])["endereco"], endereco)
+        status, tipo, corpo, regras = self.buscar(endereco)
+        self.assertEqual((status, tipo), (200, "text/html; charset=utf-8"))
+        self.assertTrue(corpo.startswith(b"<!doctype html>\n<html><head><script>"))
+        self.assertIn("Pão", corpo.decode())
+        # Do site construído não dá para chamar outra porta deste computador, nem a do NEXUS.
+        self.assertIn("default-src 'self' https:", regras)
+        self.assertNotIn("connect-src", regras)
+        raiz = endereco.rsplit("/", 1)[0]
+        self.assertEqual(self.buscar(raiz + "/js/a.js")[1], "text/javascript; charset=utf-8")
+        for fora in ("/../obra.json", "/%2e%2e/obra.json", "/..%2fobra.json", "/obra.json", "/nada.js", "//etc/passwd"):
+            self.assertEqual(self.buscar(raiz + fora)[0], 404, fora)
+        self.assertEqual(self.buscar(endereco, Host="site.mau")[0], 403)
+        self.assertIn("frame-src http://127.0.0.1:*", self.cabecalho("/", "Content-Security-Policy"))
+        self.assertNotIn("frame-src", self.cabecalho("/painel", "Content-Security-Policy"))
+        self.pedir("POST", "/api/caderno/apagar-projeto", {"projeto": "loja"})
+        with self.assertRaises(OSError):
+            self.buscar(endereco)
+
+    def cabecalho(self, caminho, nome):
+        conexao = http.client.HTTPConnection("127.0.0.1", self.servidor.server_port, timeout=10)
+        try:
+            conexao.request("GET", caminho, headers={"Host": self.casa})
+            return conexao.getresponse().getheader(nome)
+        finally:
+            conexao.close()
+
+    def test_pagina_que_abre(self):
+        self.assertEqual(pagina_de({"b.html": "", "site/index.html": "", "index.html": ""}), "index.html")
+        self.assertEqual(pagina_de({"site/index.html": "", "sobre.html": ""}), "site/index.html")
+        self.assertIsNone(pagina_de({"app.py": ""}))
+        self.assertIsNone(pagina_de({"index.html": '<script type="module" src="/src/main.tsx"></script>'}))
+
     def test_apagar_projeto(self):
         def ver(rota):
             return json.loads(self.pedir("GET", "/api/caderno/" + rota)[1])
