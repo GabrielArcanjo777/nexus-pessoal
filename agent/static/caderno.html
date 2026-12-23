@@ -43,7 +43,7 @@ h2 { font-size: 1.375rem; }
 .botao.leve:hover { background: #fff; }
 .botao:disabled { color: var(--apagado); background: var(--linha); cursor: default; }
 .linha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
-textarea, input[type=text], select { width: 100%; padding: 10px 12px; background: #fff; border: 1.5px solid var(--campo); border-radius: 4px; }
+textarea, input[type=text], input[type=password], select { width: 100%; padding: 10px 12px; background: #fff; border: 1.5px solid var(--campo); border-radius: 4px; }
 textarea { display: block; min-height: 78px; resize: vertical; }
 label { display: block; font-weight: 600; margin-bottom: 4px; }
 .erro { margin: 8px 0 0; color: var(--erro); }
@@ -104,12 +104,24 @@ label { display: block; font-weight: 600; margin-bottom: 4px; }
 .miudo:hover { text-decoration-thickness: 2px; }
 .com-conversa #pedir { position: sticky; bottom: -40px; margin: 0 -26px -40px; padding: 14px 26px 22px; background: var(--lilas); border-top: 1px solid var(--linha); }
 .com-conversa #pedir h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.ias { display: flex; gap: 4px 20px; margin: 0 0 8px; padding: 0; border: 0; }
+.ias { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 8px; padding: 0; border: 0; }
 .ias label { margin: 0; padding: 8px 0 6px; font-weight: 400; color: var(--apagado); border-bottom: 3px solid transparent; cursor: pointer; }
 .ias label:has(:checked) { color: var(--tinta); border-color: var(--fio); font-weight: 600; }
 .ias label:has(:focus-visible) { outline: 3px solid var(--fio); }
 .ias input { position: absolute; opacity: 0; }
+.ias .miudo { margin: 0; padding: 8px 0 6px; min-height: 0; font-weight: 400; }
+.modelo { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; margin-top: 6px; }
+.modelo label { margin: 0; font-weight: 400; color: var(--apagado); }
+.modelo select { width: auto; max-width: 100%; min-width: 0; min-height: 44px; padding: 6px 10px; }
+.modelo .miudo { margin: 0; }
+.escolhas { list-style: none; margin: 10px 0 0; padding: 0; }
+.escolhas label { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; margin: 0; padding: 8px 0; line-height: 1.4; border-top: 1px solid var(--linha); cursor: pointer; }
+.escolhas input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--fio); }
+.escolhas small { display: block; font-weight: 400; font-size: .9375rem; color: var(--apagado); }
 .ligar { margin-top: 4px; }
+.ligar a { color: var(--ameixa); font-weight: 600; text-underline-offset: 3px; }
+.ligar .linha { gap: 10px 18px; }
+.ligar .miudo { margin: 0; }
 .ligar p { margin: 0 0 8px; }
 .saida { margin-top: 20px; }
 .medida { margin: 0 0 8px; }
@@ -195,6 +207,14 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
   <div class="linha"><button class="botao leve" id="fechar">Fechar</button></div>
 </dialog>
 
+<dialog id="escolher" aria-labelledby="escolher-titulo">
+  <h2 id="escolher-titulo">Suas IAs</h2>
+  <p class="sobre">Marque as que você usa. A conversa passa de uma para a outra.</p>
+  <ul class="escolhas" id="escolhas"></ul>
+  <p class="erro" id="escolher-erro" role="alert"></p>
+  <div class="linha"><button class="botao" id="escolhi">Pronto</button></div>
+</dialog>
+
 <template id="t-comeco">
   <section class="comeco"><form id="criar">
     <h1>Sua IA esquece.<br>O NEXUS lembra.</h1>
@@ -244,15 +264,12 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
     <ol class="conversa" id="conversa"></ol>
     <form id="pedir">
       <h2><label for="pedido">O que você quer fazer agora?</label></h2>
-      <fieldset class="ias" aria-label="Quem responde">
-        <label><input type="radio" name="ia" value="claude">Claude</label>
-        <label><input type="radio" name="ia" value="chatgpt">ChatGPT</label>
-        <label><input type="radio" name="ia" value="outra">Outra IA</label>
-      </fieldset>
+      <fieldset class="ias" id="ias" aria-label="Quem responde"></fieldset>
       <div class="ligar" id="ligar" hidden></div>
       <div id="escrever">
         <textarea id="pedido" placeholder="Receber encomenda pelo site e avisar no WhatsApp"></textarea>
         <div class="linha"><button class="botao" id="enviar">Perguntar</button><button type="button" class="botao leve" id="parar" hidden>Parar</button><small id="conta"></small></div>
+        <div class="modelo" id="linha-modelo" hidden><label for="modelo">Modelo</label><select id="modelo"></select><button type="button" class="miudo" id="trocar-chave">Trocar chave</button></div>
       </div>
       <p class="erro" role="alert"></p>
     </form>
@@ -337,7 +354,7 @@ function comeco() {
     margem: { cima: 60, baixo: 40, esquerda: 24, direita: 24 }, aoClicar: (no) => viva.disparar(no) });
   viva.contar([["pix", "nota"], ["prazo", "zap", "frete"], ["cor", "foto", "natal"]]).ligar();
 }
-const NO_IA = (id) => ({ id, tipo: "ia", nome: { claude: "Claude", chatgpt: "ChatGPT" }[id] });
+const NO_IA = (id) => ({ id, tipo: "ia", nome: NOME_IA[id] });
 async function abrir(projeto) {
   atual = projeto; rede = null; clearTimeout(vigia); clearTimeout(espera); conversa = null; contexto = null; com = new Set(); sem = new Set(); aberta = null;
   lembrar(projeto.slug); menu();
@@ -360,7 +377,9 @@ async function abrir(projeto) {
   for (const botao of $("modos").children) botao.onclick = () => { lembrar(botao.dataset.modo, "modo"); trocarModo(botao.dataset.modo); };
   $("copiar").onclick = copiar;
   $("baixar").onclick = baixar;
-  for (const radio of document.querySelectorAll("[name=ia]")) radio.onchange = () => { lembrar(radio.value, "ia"); trocarIa(); };
+  desenharIas();
+  $("modelo").onchange = () => pedir("modelo", { ia: quem(), modelo: $("modelo").value }).then(() => { ias[quem()].modelo = $("modelo").value; }, (falha) => { $("pedir").querySelector(".erro").textContent = falha.message; });
+  $("trocar-chave").onclick = () => { ias[quem()].estado = "chave"; trocarIa(); $("chave").focus(); };
   $("parar").onclick = () => pedir("parar", { projeto: atual.slug, id: conversa.id });
   $("nova-conversa").onclick = () => { mostrar(null); $("pedido").focus(); };
   $("antigas").onchange = () => verConversa($("antigas").value);
@@ -416,8 +435,8 @@ function trocarModo(modo) {
 }
 const curto = (texto) => { const linha = texto.split("\n")[0]; return linha.length > 30 ? linha.slice(0, 28).trimEnd() + "..." : linha; };
 const naRede = () => notas.filter((n) => !n.feita).slice(0, 60).reverse();
-const notasDaRede = () => naRede().map((n) => n.id + n.texto).join();
-const nosDoProjeto = () => [...naRede().map((n) => ({ id: n.id, nome: curto(n.texto), tipo: "nota" })), NO_IA("claude"), NO_IA("chatgpt")];
+const notasDaRede = () => [...naRede().map((n) => n.id + n.texto), ...ligadas()].join();
+const nosDoProjeto = () => [...naRede().map((n) => ({ id: n.id, nome: curto(n.texto), tipo: "nota" })), ...ligadas().map(NO_IA)];
 function desenharRede() {
   if (!rede) return;
   if (rede.quais !== notasDaRede()) { rede.trocar(nosDoProjeto()); rede.quais = notasDaRede(); }
@@ -429,7 +448,7 @@ function desenharRede() {
 }
 async function clicarNaRede(no) {
   if (no.tipo === "ia") {
-    document.querySelector(`[name=ia][value=${no.id}]`).checked = true; lembrar(no.id, "ia"); trocarIa(); desenharRede(); $("pedido").focus();
+    marcarIa(no.id); lembrar(no.id, "ia"); trocarIa(); $("pedido").focus();
     return;
   }
   const por = !(contexto?.escolhidas ?? []).some((n) => n.id === no.id);
@@ -528,9 +547,42 @@ async function baixar() {
 }
 
 /* ------------------------------------------------- conversa com as IAs */
-const NOME_IA = { claude: "Claude", chatgpt: "ChatGPT" };
+const NOME_IA = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", deepseek: "DeepSeek", qwen: "Qwen", grok: "Grok", openrouter: "OpenRouter", ollama: "Ollama" };
 const quem = () => document.querySelector("[name=ia]:checked")?.value ?? "outra";
-const outraIa = (ia) => (ia === "claude" ? "chatgpt" : "claude");
+/** Antes da primeira resposta do servidor, as duas de fábrica. */
+const ligadas = () => Object.keys(NOME_IA).filter((id) => Object.keys(ias).length ? ias[id]?.ligada : id === "claude" || id === "chatgpt");
+const prontas = () => ligadas().filter((id) => ias[id]?.estado === "pronto");
+/** As outras que podem responder: primeiro as que já falaram nesta conversa. */
+const outrasIas = (ia) => {
+  const falou = (conversa?.mensagens ?? []).map((m) => m.quem).reverse(), vez = (id) => falou.includes(id) ? falou.indexOf(id) : falou.length;
+  return prontas().filter((id) => id !== ia).sort((a, b) => vez(a) - vez(b));
+};
+function marcarIa(id) { (document.querySelector(`[name=ia][value=${id}]`) ?? document.querySelector("[name=ia]")).checked = true; }
+function desenharIas() {
+  const antes = document.querySelector("[name=ia]:checked")?.value;
+  const marca = ligadas().join();
+  if ($("ias").dataset.marca === marca) return;
+  $("ias").dataset.marca = marca;
+  $("ias").replaceChildren(...[...ligadas(), "outra"].map((id) => {
+    const radio = el("input", { type: "radio", name: "ia", value: id, onchange: () => { lembrar(id, "ia"); trocarIa(); } });
+    return el("label", {}, radio, NOME_IA[id] ?? "Copiar e colar");
+  }), el("button", { type: "button", className: "miudo", onclick: escolherIas }, "Escolher IAs"));
+  if (antes) marcarIa(antes);
+}
+async function escolherIas() {
+  $("escolher-erro").textContent = "";
+  $("escolhas").replaceChildren(...Object.values(ias).map((ia) => {
+    const marca = el("input", { type: "checkbox", checked: ia.ligada });
+    marca.onchange = async () => {
+      marca.disabled = true; $("escolher-erro").textContent = "";
+      try { await pedir("ligar-ia", { ia: ia.chave, ligada: marca.checked }); await verIas(); if (marca.checked) { marcarIa(ia.chave); lembrar(ia.chave, "ia"); trocarIa(); } }
+      catch (falha) { marca.checked = !marca.checked; $("escolher-erro").textContent = falha.message; }
+      finally { marca.disabled = false; }
+    };
+    return el("li", {}, el("label", {}, marca, el("span", {}, el("strong", {}, ia.nome), el("small", {}, ia.precisa))));
+  }));
+  $("escolher").showModal();
+}
 const artigo = (ia) => "o " + NOME_IA[ia];
 
 async function verIas(primeira) {
@@ -539,9 +591,10 @@ async function verIas(primeira) {
   if (atual?.slug !== slug) return;
   ias = Object.fromEntries(lista.map((i) => [i.chave, i]));
   if (primeira) {
-    const escolha = lembrar(undefined, "ia") ?? lista.find((i) => i.estado === "pronto")?.chave ?? "claude";
-    document.querySelector(`[name=ia][value=${escolha}]`).checked = true;
+    desenharIas();
+    marcarIa(lembrar(undefined, "ia") ?? prontas()[0] ?? "claude");
   }
+  desenharIas();
   trocarIa();
 }
 /** Mostra o que a IA escolhida precisa: instalar, entrar ou só a pergunta. */
@@ -553,21 +606,34 @@ function trocarIa() {
   $("enviar").textContent = ia ? "Perguntar" : "Montar contexto";
   $("conta").textContent = ia?.conta === "chave" ? "Sua conta usa chave de API: cobra por pergunta." : "";
   $("pedir").querySelector(".erro").textContent = "";
-  if (!pronta) ligar(ia);
+  $("linha-modelo").hidden = !pronta || !ia?.modelos?.length;
+  if (!$("linha-modelo").hidden) {
+    const marca = ia.chave + ia.modelos.length;
+    if ($("modelo").dataset.marca !== marca) { $("modelo").dataset.marca = marca; $("modelo").replaceChildren(...ia.modelos.map((m) => el("option", { value: m }, m))); }
+    $("modelo").value = ia.modelo; $("trocar-chave").hidden = ia.tipo !== "chave";
+  }
+  if (!pronta) ligar(ia); else delete $("ligar").dataset.marca;
   if (conversa) desenharConversa();
   desenharRede();
 }
 function ligar(ia) {
   const caixa = $("ligar"), marca = ia.chave + ia.estado;
-  // Confere sozinho até a pessoa terminar de instalar ou de entrar.
-  espera = setTimeout(() => verIas().catch(() => {}), 5000);
+  // Confere sozinho até a pessoa terminar de instalar ou de entrar. Com chave não: apagaria o que ela está colando.
+  if (ia.estado !== "chave") espera = setTimeout(() => verIas().catch(() => {}), 5000);
   if (caixa.dataset.marca === marca) return;
   caixa.dataset.marca = marca;
-  if (ia.estado === "instalar") {
+  if (ia.estado === "chave") return pedirChave(caixa, ia);
+  if (ia.estado === "abrir") {
+    caixa.replaceChildren(el("p", {}, `${ia.precisa} ${ia.destino}`), el("p", {}, linkPara(ia.pagina, "Baixar o Ollama")),
+      el("p", { className: "sobre" }, "Já instalou? Abra o programa. Aqui muda sozinho."));
+    return;
+  }
+  if (ia.estado === "instalar" || ia.estado === "baixar") {
     const copia = el("button", { type: "button", className: "botao" }, "Copiar comando");
     copia.onclick = async () => { copia.textContent = (await paraArea(ia.instalar, comando)) ? "Copiado" : "Aperte Ctrl+C"; };
     const comando = el("pre", {}, ia.instalar);
-    caixa.replaceChildren(el("p", {}, `Instale o programa oficial: abra o ${navigator.userAgent.includes("Windows") ? "PowerShell" : "Terminal"}, cole e aperte Enter.`),
+    const janela = `abra o ${navigator.userAgent.includes("Windows") ? "PowerShell" : "Terminal"}, cole e aperte Enter.`;
+    caixa.replaceChildren(el("p", {}, (ia.estado === "baixar" ? "Falta baixar um modelo: " : "Instale o programa oficial: ") + janela),
       comando, el("div", { className: "linha" }, copia), el("p", { className: "sobre", style: "margin-top:10px" }, ia.precisa));
     return;
   }
@@ -578,6 +644,27 @@ function ligar(ia) {
     catch (falha) { aviso.textContent = falha.message; }
   };
   caixa.replaceChildren(aviso, entrar);
+}
+const linkPara = (href, texto) => el("a", { href, target: "_blank", rel: "noreferrer" }, texto);
+function pedirChave(caixa, ia) {
+  const campo = el("input", { type: "password", id: "chave", autocomplete: "off", spellcheck: false });
+  const conectar = el("button", { type: "button", className: "botao" }, "Conectar"), erro = el("p", { className: "erro" });
+  erro.setAttribute("role", "alert");
+  conectar.onclick = async () => {
+    if (conectar.disabled) return;
+    conectar.disabled = true; conectar.textContent = "Conferindo"; erro.textContent = "";
+    try { await pedir("chave", { ia: ia.chave, chave: campo.value }); campo.value = ""; await verIas(); $("pedido").focus(); }
+    catch (falha) { erro.textContent = falha.message; }
+    finally { conectar.disabled = false; conectar.textContent = "Conectar"; }
+  };
+  campo.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); conectar.click(); } };
+  const linha = el("div", { className: "linha" }, conectar);
+  if (ia.modelos?.length) linha.append(
+    el("button", { type: "button", className: "miudo", onclick: () => verIas().catch((falha) => { erro.textContent = falha.message; }) }, "Cancelar"),
+    el("button", { type: "button", className: "miudo", onclick: () => pedir("esquecer-chave", { ia: ia.chave }).then(() => verIas()).then(() => { delete caixa.dataset.marca; trocarIa(); }, (falha) => { erro.textContent = falha.message; }) }, "Apagar a chave"));
+  caixa.replaceChildren(el("p", {}, `${ia.precisa} `, linkPara(ia.pagina, "Criar chave"), "."),
+    el("label", { htmlFor: "chave" }, `Chave do ${ia.nome}`), campo, linha, erro,
+    el("p", { className: "sobre", style: "margin-top:10px" }, `${ia.destino} A chave fica cifrada neste computador.`));
 }
 async function listarConversas() {
   const lista = (await pedir("conversas?projeto=" + encodeURIComponent(atual.slug))).conversas;
@@ -630,14 +717,13 @@ function acao(nome, fazer) {
   };
   return botao;
 }
-const passarPara = (ia, dados) => () => { document.querySelector(`[name=ia][value=${ia}]`).checked = true; trocarIa(); return perguntar(dados); };
+const passarPara = (ia, dados) => () => { marcarIa(ia); trocarIa(); return perguntar(dados); };
 
 function desenharConversa() {
   const mesa = $("mesa"), noFim = mesa.scrollHeight - mesa.scrollTop - mesa.clientHeight < 80;
   const { mensagens = [], andamento } = conversa ?? {};
   mesa.classList.toggle("com-conversa", mensagens.length > 0);
   $("pedido").placeholder = mensagens.length ? "Continue a conversa" : "Receber encomenda pelo site e avisar no WhatsApp";
-  const pronta = (ia) => ias[ia]?.estado === "pronto";
   // Só troca o que mudou: redesenhar tudo apagaria as sugestões abertas e a seleção de texto.
   const lista = $("conversa"), vistos = new Set();
   const por = (chave, marca, fazer) => {
@@ -648,9 +734,9 @@ function desenharConversa() {
     velho ? velho.replaceWith(no) : lista.append(no);
   };
   mensagens.forEach((m, i) => {
-    const ultima = i === mensagens.length - 1, outra = outraIa(m.quem);
-    const conferir = m.quem !== "eu" && ultima && pronta(outra);
-    por(m.id, String(conferir), () => m.quem === "eu" ? minha(m) : dela(m, conferir ? outra : null));
+    const ultima = i === mensagens.length - 1, [outra] = outrasIas(m.quem);
+    const conferir = m.quem !== "eu" && ultima && Boolean(outra);
+    por(m.id, conferir ? outra : "", () => m.quem === "eu" ? minha(m) : dela(m, conferir ? outra : null));
   });
   const ultima = mensagens.at(-1);
   if (andamento && !andamento.fim) {
@@ -658,7 +744,7 @@ function desenharConversa() {
       andamento.texto ? fala(andamento.texto) : rede ? el("small", {}, "Pensando") : pensando(andamento.quem, mensagens.at(-1)?.notas ?? [])));
   } else if (ultima?.quem === "eu") {
     const erro = andamento?.erro || "Ficou sem resposta.";
-    const quais = ["claude", "chatgpt"].filter(pronta);
+    const falhou = andamento?.quem, quais = [...prontas().filter((ia) => ia === falhou), ...outrasIas(falhou).slice(0, 2)];
     por("falhou", erro + quais, () => el("li", {}, el("h3", {}, NOME_IA[andamento?.quem] ?? "NEXUS"), el("p", { className: "erro", style: "margin:0" }, erro),
       ...quais.map((ia) => acao(ia === andamento?.quem ? "Tentar de novo" : "Perguntar para " + artigo(ia), passarPara(ia, { repetir: true })))));
   }
@@ -816,6 +902,7 @@ async function separar(conversa, conversas) {
   } catch (falha) { $("importar-erro").textContent = falha.message; }
 }
 
+$("escolhi").onclick = () => $("escolher").close();
 $("novo").onclick = comeco;
 carregar().catch((falha) => $("tela").replaceChildren(el("p", { className: "notas erro" }, falha.message)));
 </script>

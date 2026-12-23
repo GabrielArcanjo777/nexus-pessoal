@@ -2,7 +2,7 @@
 
 A conversa é do projeto, não da IA. Cada pergunta leva as anotações do assunto e o
 que já foi dito, com o nome de quem respondeu; por isso dá para começar no Claude e
-continuar no ChatGPT sem explicar tudo de novo.
+continuar no ChatGPT ou no Gemini sem explicar tudo de novo.
 """
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ import threading
 from typing import Any
 
 from .caderno import Caderno, _titulo
-from .conexoes import CONEXOES, Falha, Resposta, perguntar
+from .conexoes import Falha, Resposta
+from .ias import NOMES, Ias
 from .models import Entity
 
 #: Letras da conversa que acompanham cada pergunta. O que passar disso sai do começo.
@@ -26,9 +27,10 @@ class Ocupada(ValueError):
 class Conversas:
     """`andando` guarda as respostas que estão chegando e é dividido entre as requisições."""
 
-    def __init__(self, caderno: Caderno, andando: dict[str, Resposta], trava: threading.Lock):
+    def __init__(self, caderno: Caderno, andando: dict[str, Resposta], trava: threading.Lock, ias: Ias | None = None):
         self.caderno, self.storage = caderno, caderno.storage
         self.andando, self.trava = andando, trava
+        self.ias = ias or Ias(caderno.storage.data_dir)
 
     @staticmethod
     def _escopo(slug: str) -> str:
@@ -70,9 +72,7 @@ class Conversas:
 
         `repetir` manda de novo a pergunta que ficou sem resposta, para a mesma IA ou para outra.
         """
-        conexao = CONEXOES.get(quem)
-        if conexao is None:
-            raise ValueError("Escolha o Claude ou o ChatGPT.")
+        conexao = self.ias.pegar(quem)
         self.caderno._projeto(slug)
         texto = CONFERIR if conferir else str(texto or "").strip()
         conversa = self._conversa(slug, conversa_id) if conversa_id else None
@@ -113,7 +113,7 @@ class Conversas:
         if antes:
             falas, sobra, cortou = [], MAX_CONVERSA, False
             for mensagem in reversed(antes):
-                nome = "Eu" if mensagem["quem"] == "eu" else CONEXOES[mensagem["quem"]].nome
+                nome = "Eu" if mensagem["quem"] == "eu" else NOMES.get(mensagem["quem"], "Outra IA")
                 fala = f"### {nome}\n{mensagem['texto']}"
                 if len(fala) > sobra:
                     cortou = True
@@ -131,7 +131,7 @@ class Conversas:
 
     def _responder(self, conexao, prompt: str, resposta: Resposta, conversa_id: str, ordem: int) -> None:
         try:
-            perguntar(conexao, prompt, resposta)
+            conexao.perguntar(prompt, resposta)
             erro = ""
         except Falha as falha:
             erro = str(falha)
@@ -140,7 +140,7 @@ class Conversas:
         try:
             if not erro and resposta.texto.strip():
                 with self.storage.reopen() as banco:
-                    outra = Conversas(Caderno(banco), self.andando, self.trava)
+                    outra = Conversas(Caderno(banco), self.andando, self.trava, self.ias)
                     outra._dizer(banco.get(conversa_id), ordem, conexao.chave, resposta.texto.strip(), modelo=resposta.modelo, parada=resposta.parada)
         except Exception:  # noqa: BLE001
             erro = "A resposta chegou, mas não consegui guardar. Copie antes de sair."

@@ -12,13 +12,13 @@ import secrets
 import tempfile
 import threading
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import dashboard
 from .caderno import Caderno, ler_conversas, sugerir_da_conversa
-from .conexoes import CONEXOES, Falha, Resposta
+from .conexoes import Falha, Resposta
 from .conversa import Conversas
+from .ias import Ias
 
 PAGINA = Path(__file__).resolve().parent / "static" / "caderno.html"
 REDE = PAGINA.with_name("rede.js")
@@ -47,9 +47,10 @@ def handler(storage, vault=None, **opcoes):
     importadas: dict[str, list] = {}  # só na memória: a conversa inteira não vai para o banco
     andando: dict[str, Resposta] = {}
     trava = threading.Lock()
+    ias = Ias(storage.data_dir)
 
     def conversas(caderno: Caderno) -> Conversas:
-        return Conversas(caderno, andando, trava)
+        return Conversas(caderno, andando, trava, ias)
 
     def ler(caderno: Caderno, rota: str, q: dict[str, str]):
         if rota == "projetos":
@@ -59,8 +60,7 @@ def handler(storage, vault=None, **opcoes):
         if rota == "resumo":
             return {"texto": caderno.resumo(q.get("projeto", ""))}
         if rota == "ias":
-            with ThreadPoolExecutor(len(CONEXOES)) as juntas:
-                return {"ias": list(juntas.map(lambda c: c.situacao(), CONEXOES.values()))}
+            return {"ias": ias.situacao()}
         if rota == "conversas":
             return {"conversas": conversas(caderno).lista(q.get("projeto", ""))}
         if rota == "ver":
@@ -92,10 +92,22 @@ def handler(storage, vault=None, **opcoes):
                 raise _Recusa("Escolha o arquivo de novo.", 404)
             return {"sugestoes": sugerir_da_conversa(caderno, slug, trazidas[numero]), "titulo": trazidas[numero]["titulo"]}
         if rota == "entrar":
-            conexao = CONEXOES.get(str(d.get("ia")))
-            if conexao is None:
-                raise _Recusa("Escolha o Claude ou o ChatGPT.")
-            conexao.entrar()
+            ias.pegar(str(d.get("ia"))).entrar()
+            return {"ok": True}
+        if rota == "ligar-ia":
+            ias.ligar(str(d.get("ia")), d.get("ligada") is True)
+            return {"ok": True}
+        if rota == "chave":
+            ias.com_chave(str(d.get("ia"))).conectar(str(d.get("chave") or ""))
+            return {"ok": True}
+        if rota == "esquecer-chave":
+            ias.com_chave(str(d.get("ia"))).esquecer()
+            return {"ok": True}
+        if rota == "modelo":
+            conexao = ias.pegar(str(d.get("ia")))
+            if not hasattr(conexao, "escolher"):
+                raise _Recusa("Essa IA usa o modelo do seu plano.")
+            conexao.escolher(str(d.get("modelo") or ""))
             return {"ok": True}
         if rota == "perguntar":
             return conversas(caderno).enviar(slug, str(d.get("ia") or ""), str(d.get("texto") or ""), conversa_id=d.get("id"),
