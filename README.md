@@ -65,6 +65,9 @@ As regras estão em `agent/caderno.py`, a conversa em `agent/conversa.py`, a lig
 os programas em `agent/conexoes.py`, as rotas em `agent/caderno_web.py` e a tela em
 `agent/static/caderno.html`.
 
+A letra dos títulos, a **Fio**, é própria: um fio passa na mesma altura por todas as letras.
+Quem desenha é `scripts/gerar_fonte.py`.
+
 ## Recursos
 
 - **Projetos** — um registro central que organiza todo o trabalho.
