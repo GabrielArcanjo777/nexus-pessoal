@@ -9,10 +9,13 @@ daqui no cabeçalho da requisição para o endereço da própria empresa, que é
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import http.client
 import json
 import os
 import re
+import secrets
 import socket
 import ssl
 import sys
@@ -28,7 +31,7 @@ from typing import Any
 from . import conexoes
 from .conexoes import CONEXOES, INSTRUCAO, Conexao, Falha, Resposta
 
-DE_FABRICA = ("claude", "chatgpt")
+DE_FABRICA = ("claude", "chatgpt", "openrouter")
 MAX_RESPOSTA = 2_000_000
 MAX_LINHA = 4_000_000
 UM_DIA = 86_400
@@ -171,16 +174,32 @@ class PorApi(Conexao):
     tipo = "chave"
 
     def __init__(self, chave: str, nome: str, *, enderecos: tuple[str, ...], prefere: tuple[str, ...] = (), pagina: str = "",
-                 precisa: str = "", destino: str = "", testar: str = "/models", reserva: tuple[str, ...] = ()):
+                 precisa: str = "", destino: str = "", testar: str = "/models", reserva: tuple[str, ...] = (), familia: str = ""):
         self.chave, self.nome, self.enderecos, self.prefere = chave, nome, enderecos, prefere
         self.pagina, self.precisa, self.destino, self.testar, self.reserva = pagina, precisa, destino, testar, reserva
+        #: Como os modelos desta empresa começam no OpenRouter.
+        self.familia = familia
+        self.ponte: PorApi | None = None
         self.ajustes: Ajustes | None = None
         self.chaves: Chaves | None = None
 
+    def pela_ponte(self) -> bool:
+        """Sem chave própria, usa o login do OpenRouter que a pessoa já fez."""
+        return bool(self.ponte and not self.chaves.tem(self.chave) and self.ponte.valendo() and self.ponte.da_familia(self.familia))
+
+    def da_familia(self, familia: str) -> list[str]:
+        return [m for m in self.modelos() if m.startswith(familia)]
+
+    def valendo(self) -> bool:
+        return self.chaves.tem(self.chave) and not self.ajustes.de(self.chave).get("recusada")
+
     # -------------------------------------------------------------- situação
     def situacao(self) -> dict[str, Any]:
+        if self.pela_ponte():
+            return {"chave": self.chave, "nome": self.nome, "tipo": "ponte", "estado": "pronto", "conta": None, "precisa": self.precisa,
+                    "pagina": self.pagina, "destino": self.destino, "modelo": self.modelo(), "modelos": self.modelos()}
         ajuste = self.ajustes.de(self.chave)
-        pronta = self.chaves.tem(self.chave) and not ajuste.get("recusada")
+        pronta = self.valendo()
         if pronta and time.time() - float(ajuste.get("visto") or 0) > UM_DIA:
             try:
                 self._guardar_modelos(self._listar(self._segredo(), ajuste["endereco"], 5))
@@ -190,6 +209,8 @@ class PorApi(Conexao):
                 "pagina": self.pagina, "destino": self.destino, "modelo": self.modelo(), "modelos": self.modelos()}
 
     def modelos(self) -> list[str]:
+        if self.pela_ponte():
+            return self.ponte.da_familia(self.familia)
         lista = self.ajustes.de(self.chave).get("modelos")
         return [m for m in lista if isinstance(m, str)] if isinstance(lista, list) else []
 
@@ -198,11 +219,16 @@ class PorApi(Conexao):
         modelos, escolhido = self.modelos(), self.ajustes.de(self.chave).get("modelo")
         if escolhido in modelos:
             return escolhido
-        for padrao in self.prefere:
-            achados = [m for m in modelos if re.search(padrao, m)]
-            if achados:
-                return max(achados, key=_ordem)
-        return modelos[0] if modelos else ""
+        # Pelo OpenRouter, o primeiro modelo é um grátis quando a empresa tem.
+        gratis = [m for m in modelos if m.endswith(":free")] if self.pela_ponte() else []
+        for lista in (gratis, modelos):
+            for padrao in self.prefere:
+                achados = [m for m in lista if re.search(padrao, m.split("/", 1)[-1].removesuffix(":free") if self.familia else m)]
+                if achados:
+                    return max(achados, key=_ordem)
+            if lista:
+                return lista[0]
+        return ""
 
     def escolher(self, modelo: str) -> None:
         if modelo not in self.modelos():
@@ -257,15 +283,15 @@ class PorApi(Conexao):
         self.ajustes.mudar(self.chave, modelos=modelos, visto=int(time.time()))
 
     # ------------------------------------------------------------------ rede
-    def _pedir(self, metodo: str, url: str, segredo: str, segundos: float) -> Any:
+    def _pedir(self, metodo: str, url: str, segredo: str, segundos: float, corpo: dict[str, Any] | None = None) -> Any:
         conexao, caminho = _conectar(url, segundos)
         try:
-            conexao.request(metodo, caminho, headers=self._cabecalhos(segredo))
+            conexao.request(metodo, caminho, json.dumps(corpo).encode() if corpo else None, self._cabecalhos(segredo))
             resposta = conexao.getresponse()
-            corpo = resposta.read(20_000_000)
+            lido = resposta.read(20_000_000)
             if resposta.status != 200:
-                raise _Recusou(resposta.status, _mensagem(corpo))
-            return json.loads(corpo)
+                raise _Recusou(resposta.status, _mensagem(lido))
+            return json.loads(lido)
         except ValueError as erro:
             raise _Recusou(502, "resposta que não entendi") from erro
         finally:
@@ -288,10 +314,11 @@ class PorApi(Conexao):
         return sorted((m for m in ids if not _NAO_CONVERSA.search(m)), key=lambda m: (not m.endswith(("/free", ":free")), m))[:600] or list(self.reserva)
 
     def _preparar(self, texto: str) -> tuple[str, str, dict[str, Any]]:
-        segredo, modelo = self._segredo(), self.modelo()
+        dona = self.ponte if self.pela_ponte() else self
+        segredo, modelo = dona._segredo(), self.modelo()
         if not modelo:
             raise Falha(f"Nenhum modelo do {self.nome} está liberado para a sua chave.")
-        return self.ajustes.de(self.chave).get("endereco", self.enderecos[0]) + "/chat/completions", segredo, {
+        return self.ajustes.de(dona.chave).get("endereco", dona.enderecos[0]) + "/chat/completions", segredo, {
             "model": modelo, "stream": True, "messages": [{"role": "system", "content": INSTRUCAO}, {"role": "user", "content": texto}]}
 
     def _ler(self, resposta_http: http.client.HTTPResponse) -> Iterator[dict[str, Any]]:
@@ -318,65 +345,85 @@ class PorApi(Conexao):
                        "motivo": escolha.get("finish_reason"), "modelo": pedaco.get("model")}
 
     def perguntar(self, texto: str, resposta: Resposta) -> Resposta:
+        """A rede roda numa linha à parte: parar e o tempo máximo valem na hora, mesmo com a leitura presa.
+
+        No Windows, cortar a conexão não acorda quem está lendo dela; esperar por isso
+        deixaria o botão Parar sem efeito.
+        """
         url, segredo, corpo = self._preparar(texto)
+        dona = self.ponte if self.pela_ponte() else self
         resposta.modelo = corpo["model"]
+        acordar, cortou, saida = threading.Event(), threading.Event(), {}
         conexao, caminho = _conectar(url, 300)
-        estourou = threading.Event()
 
         def cortar() -> None:
-            if tomada := vivo.get("tomada"):
+            cortou.set()
+            acordar.set()
+            if tomada := saida.get("tomada"):
                 try:
-                    socket.socket.shutdown(tomada, socket.SHUT_RDWR)
+                    socket.socket.shutdown(tomada, socket.SHUT_RDWR)  # avisa a empresa para parar de gerar
                 except OSError:
                     pass
 
-        vivo: dict[str, Any] = {}
-        relogio = threading.Timer(conexoes.TEMPO_MAXIMO, lambda: (estourou.set(), cortar()))
-        relogio.daemon = True
-        relogio.start()
-        try:
-            conexao.connect()
-            vivo["tomada"] = conexao.sock
-            resposta.cancelar = cortar
-            if resposta.parada:
-                return resposta
-            conexao.request("POST", caminho, json.dumps(corpo).encode(), self._cabecalhos(segredo))
-            chegou = conexao.getresponse()
-            if chegou.status != 200:
-                raise _Recusou(chegou.status, _mensagem(chegou.read(100_000)))
-            bruto, motivo = "", ""
-            for pedaco in self._ler(chegou):
-                bruto += pedaco.get("texto") or ""
-                resposta.texto = _sem_rascunho(bruto)
-                resposta.modelo = pedaco.get("modelo") or resposta.modelo
-                motivo = pedaco.get("motivo") or motivo
-                if pedaco["fim"]:
-                    resposta.completa = True
-                if len(bruto) > MAX_RESPOSTA:
-                    raise Falha(f"A resposta do {self.nome} não para de crescer. Interrompi.")
-        except _Recusou as erro:
-            if not resposta.parada:
-                if self._chave_ruim(erro.status, erro.motivo):
-                    self.ajustes.mudar(self.chave, recusada=True)
-                raise Falha(self._traduzir(erro.status, erro.motivo, segredo)) from None
-        except (OSError, http.client.HTTPException, ValueError) as erro:
-            if not resposta.parada and not estourou.is_set() and not resposta.completa:
-                raise Falha(self._sem_conexao(resposta)) from erro
-        finally:
-            relogio.cancel()
-            resposta.cancelar = None
-            conexao.close()
+        def conversar() -> None:
+            try:
+                saida["motivo"] = self._conversar(conexao, caminho, corpo, segredo, resposta, saida, cortou)
+            except Exception as erro:  # noqa: BLE001 - quem espera decide o que dizer
+                saida["erro"] = erro
+            finally:
+                conexao.close()
+                acordar.set()
+
+        resposta.cancelar = cortar
+        if not resposta.parada:
+            threading.Thread(target=conversar, daemon=True).start()
+            acordar.wait(conexoes.TEMPO_MAXIMO)
+        if not acordar.is_set():
+            cortar()
+            raise Falha(f"O {self.nome} passou de {conexoes.TEMPO_MAXIMO // 60} minutos sem terminar. Tente uma pergunta menor.")
+        resposta.cancelar = None
         if resposta.parada:
             return resposta
-        if estourou.is_set():
-            raise Falha(f"O {self.nome} passou de {conexoes.TEMPO_MAXIMO // 60} minutos sem terminar. Tente uma pergunta menor.")
+        erro = saida.get("erro")
+        if isinstance(erro, _Recusou):
+            if self._chave_ruim(erro.status, erro.motivo):
+                self.ajustes.mudar(dona.chave, recusada=True)
+            raise Falha(self._traduzir(erro.status, erro.motivo, segredo, dona is not self)) from None
+        if isinstance(erro, Falha):
+            raise erro
         if not resposta.completa:
-            raise Falha(self._sem_conexao(resposta))
+            if erro is None or isinstance(erro, (OSError, http.client.HTTPException, ValueError)):
+                raise Falha(self._sem_conexao(resposta)) from erro
+            raise erro
         if not resposta.texto.strip():
-            raise Falha(f"O {self.nome} não quis responder essa pergunta." if motivo == "content_filter" else f"O {self.nome} terminou sem escrever nada. Tente de novo ou troque de modelo.")
-        if motivo == "length":
+            raise Falha(f"O {self.nome} não quis responder essa pergunta." if saida.get("motivo") == "content_filter" else f"O {self.nome} terminou sem escrever nada. Tente de novo ou troque de modelo.")
+        if saida.get("motivo") == "length":
             resposta.texto += "\n\n(A resposta parou aqui: chegou no limite do modelo.)"
         return resposta
+
+    def _conversar(self, conexao, caminho: str, corpo: dict[str, Any], segredo: str, resposta: Resposta, saida: dict[str, Any], cortou: threading.Event) -> str:
+        """Manda a pergunta e enche `resposta`. Devolve o motivo do fim."""
+        conexao.connect()
+        saida["tomada"] = conexao.sock
+        if cortou.is_set():
+            return ""
+        conexao.request("POST", caminho, json.dumps(corpo).encode(), self._cabecalhos(segredo))
+        chegou = conexao.getresponse()
+        if chegou.status != 200:
+            raise _Recusou(chegou.status, _mensagem(chegou.read(100_000)))
+        bruto, motivo = "", ""
+        for pedaco in self._ler(chegou):
+            if cortou.is_set():
+                break
+            bruto += pedaco.get("texto") or ""
+            resposta.texto = _sem_rascunho(bruto)
+            resposta.modelo = pedaco.get("modelo") or resposta.modelo
+            motivo = pedaco.get("motivo") or motivo
+            if pedaco["fim"]:
+                resposta.completa = True
+            if len(bruto) > MAX_RESPOSTA:
+                raise Falha(f"A resposta do {self.nome} não para de crescer. Interrompi.")
+        return motivo
 
     # ----------------------------------------------------------------- erros
     def _sem_conexao(self, resposta: Resposta) -> str:
@@ -387,10 +434,16 @@ class PorApi(Conexao):
     def _chave_ruim(status: int, motivo: str) -> bool:
         return status == 401 or (status in (400, 403) and bool(re.search(r"api.?key|credential|authenticat", motivo, re.I)))
 
-    def _traduzir(self, status: int, motivo: str, segredo: str) -> str:
+    def _traduzir(self, status: int, motivo: str, segredo: str, ponte: bool = False) -> str:
         baixo = motivo.lower()
         if self._chave_ruim(status, motivo):
             return f"O {self.nome} não aceitou a chave. Confira se copiou inteira ou crie outra."
+        if "data policy" in baixo:
+            return "O OpenRouter só usa este modelo grátis se você deixar. Libere em openrouter.ai/settings/privacy ou escolha outro modelo."
+        if status == 403 and re.search(r"moderat|flagged|blocked", baixo):
+            return f"O {self.nome} não quis responder essa pergunta."
+        if status in (402, 403) and (self.chave == "openrouter" or ponte):
+            return "O OpenRouter está sem crédito para este modelo. Escolha um que termina em free ou ponha crédito lá."
         if status == 402 or "insufficient" in baixo or "arrearage" in baixo or "credits" in baixo:
             return f"Acabou o crédito da sua conta no {self.nome}. Continue a mesma conversa com outra IA."
         if status == 429 or "quota" in baixo:
@@ -403,6 +456,47 @@ class PorApi(Conexao):
             return f"O {self.nome} está fora do ar agora. Tente de novo daqui a pouco."
         resumo = " ".join((motivo.replace(segredo, "***") if segredo else motivo).split())[:200]
         return f"O {self.nome} não respondeu. Ele disse: {resumo}" if resumo else f"O {self.nome} recusou a pergunta (erro {status})."
+
+
+class OpenRouter(PorApi):
+    """Além da chave, tem login: a pessoa autoriza no site e a chave chega sozinha (OAuth com PKCE)."""
+
+    LOGIN = "https://openrouter.ai/auth"
+    VALIDADE = 600
+
+    def __init__(self, *args, **mais):
+        super().__init__(*args, **mais)
+        self._pedidos: dict[str, tuple[str, float]] = {}
+        self._trava = threading.Lock()
+
+    def situacao(self):
+        return {**super().situacao(), "login": True}
+
+    def pedir_login(self, casa: str) -> str:
+        """O endereço que a pessoa abre. O código do retorno só serve para quem tem o segredo guardado aqui."""
+        volta, segredo = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
+        desafio = base64.urlsafe_b64encode(hashlib.sha256(segredo.encode()).digest()).rstrip(b"=").decode()
+        with self._trava:
+            agora = time.monotonic()
+            self._pedidos = {v: p for v, p in self._pedidos.items() if p[1] > agora}
+            self._pedidos[volta] = (segredo, agora + self.VALIDADE)
+        return self.LOGIN + "?" + urllib.parse.urlencode({"callback_url": f"{casa}/volta/{volta}", "code_challenge": desafio,
+                                                          "code_challenge_method": "S256", "key_label": "NEXUS"})
+
+    def receber_login(self, volta: str, codigo: str) -> None:
+        with self._trava:
+            segredo, vence = self._pedidos.pop(volta, ("", 0.0))
+        if not segredo or time.monotonic() > vence:
+            raise Falha("Este login venceu ou já foi usado. Volte ao NEXUS e clique em Entrar de novo.")
+        if not codigo:
+            raise Falha("O OpenRouter não autorizou. Volte ao NEXUS e tente de novo.")
+        try:
+            dados = self._pedir("POST", self.enderecos[0] + "/auth/keys", "", 20, {"code": codigo, "code_verifier": segredo, "code_challenge_method": "S256"})
+        except _Recusou as erro:
+            raise Falha("O OpenRouter não aceitou este login. Volte ao NEXUS e clique em Entrar de novo.") from erro
+        except (OSError, http.client.HTTPException) as erro:
+            raise Falha("Não consegui falar com o OpenRouter. Confira a internet e tente de novo.") from erro
+        self.conectar(str(dados.get("key") or "") if isinstance(dados, dict) else "")
 
 
 class Ollama(PorApi):
@@ -437,6 +531,8 @@ class Ollama(PorApi):
         modelo = self.modelo()
         if not modelo:
             raise Falha("Baixe um modelo no Ollama primeiro.")
+        if len(texto) > (32768 - 2048) * self.LETRAS:  # passar disso, o Ollama cortaria o começo sem avisar
+            raise Falha("A conversa ficou grande demais para o Ollama. Comece uma nova ou use outra IA.")
         janela = min(max(-(-(len(texto) // self.LETRAS + 2048) // 4096) * 4096, 8192), 32768)
         return self.enderecos[0] + "/api/chat", "", {"model": modelo, "stream": True, "options": {"num_ctx": janela},
                                                      "messages": [{"role": "system", "content": INSTRUCAO}, {"role": "user", "content": texto}]}
@@ -457,22 +553,22 @@ class Ollama(PorApi):
 
 def _por_api() -> tuple[PorApi, ...]:
     return (
-        PorApi("gemini", "Gemini", enderecos=("https://generativelanguage.googleapis.com/v1beta/openai",),
+        PorApi("gemini", "Gemini", enderecos=("https://generativelanguage.googleapis.com/v1beta/openai",), familia="google/gemini",
                prefere=(r"^gemini-flash-latest$", r"^gemini-[\d.]+-flash$", r"flash"), pagina="https://aistudio.google.com/apikey",
                precisa="Tem cota grátis com a sua conta Google.",
                destino="As perguntas vão para o Google. Na cota grátis, ele pode usar o que você manda para melhorar os produtos dele."),
-        PorApi("deepseek", "DeepSeek", enderecos=("https://api.deepseek.com",),
+        PorApi("deepseek", "DeepSeek", enderecos=("https://api.deepseek.com",), familia="deepseek/",
                prefere=(r"^deepseek-flash$", r"flash", r"^deepseek"), pagina="https://platform.deepseek.com/api_keys",
                precisa="Cobra por uso, com crédito pré-pago.", destino="As perguntas vão para os servidores da DeepSeek, na China."),
         PorApi("qwen", "Qwen", enderecos=("https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "https://dashscope-us.aliyuncs.com/compatible-mode/v1",
                                           "https://dashscope.aliyuncs.com/compatible-mode/v1"),
-               prefere=(r"^qwen-plus$", r"^qwen[\d.]+-plus$", r"^qwen"), pagina="https://modelstudio.console.alibabacloud.com/",
+               familia="qwen/", prefere=(r"^qwen-plus$", r"^qwen[\d.]+-plus$", r"^qwen"), pagina="https://modelstudio.console.alibabacloud.com/",
                precisa="Cobra por uso, na conta da Alibaba Cloud.", destino="As perguntas vão para a Alibaba, na região da sua chave.",
                reserva=("qwen-plus", "qwen-max", "qwen-flash")),
-        PorApi("grok", "Grok", enderecos=("https://api.x.ai/v1",), prefere=(r"^grok-[\d.]+$", r"^grok"), pagina="https://console.x.ai/",
+        PorApi("grok", "Grok", enderecos=("https://api.x.ai/v1",), familia="x-ai/grok", prefere=(r"^grok-[\d.]+$", r"^grok"), pagina="https://console.x.ai/",
                precisa="Cobra por uso, na conta da xAI.", destino="As perguntas vão para a xAI."),
-        PorApi("openrouter", "OpenRouter", enderecos=("https://openrouter.ai/api/v1",), prefere=(r"^openrouter/free$", r":free$"),
-               pagina="https://openrouter.ai/settings/keys", testar="/key", precisa="Uma chave só para centenas de modelos. Os que terminam em free não cobram.",
+        OpenRouter("openrouter", "OpenRouter", enderecos=("https://openrouter.ai/api/v1",), prefere=(r"^openrouter/free$", r":free$"),
+               pagina="https://openrouter.ai/settings/keys", testar="/key", precisa="Um login liga Gemini, DeepSeek, Qwen, Grok e outros. Tem modelos grátis, com limite por dia.",
                destino="As perguntas passam pelo OpenRouter e vão para a empresa do modelo escolhido."),
         Ollama("ollama", "Ollama", enderecos=("http://127.0.0.1:11434",), prefere=(r"^qwen",), pagina="https://ollama.com/download",
                precisa="Roda Qwen, DeepSeek e outros no seu computador. Grátis e sem chave.", destino="Nada sai do computador."),
@@ -493,6 +589,9 @@ class Ias:
         for conexao in _por_api():
             conexao.ajustes, conexao.chaves = self.ajustes, chaves
             self.todas[conexao.chave] = conexao
+        for conexao in self.todas.values():
+            if getattr(conexao, "familia", ""):
+                conexao.ponte = self.todas["openrouter"]
 
     def ligadas(self) -> list[str]:
         escolha = self.ajustes.tudo().get("ligadas")
@@ -529,4 +628,4 @@ class Ias:
             return list(juntas.map(ver, self.todas.values()))
 
 
-__all__ = ["Ias", "JUNTAS", "NOMES", "PorApi", "Ollama"]
+__all__ = ["Ias", "JUNTAS", "NOMES", "PorApi", "OpenRouter", "Ollama"]

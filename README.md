@@ -26,7 +26,8 @@ agentes de IA: [`docs/AGENT_ORIENTED_PROJECT.md`](docs/AGENT_ORIENTED_PROJECT.md
 O aplicativo abre no **caderno**, a tela simples:
 
 1. Crie um projeto e guarde decisões, tarefas, problemas e informações.
-2. Escolha a IA e pergunte. O NEXUS manda junto só as anotações do assunto.
+2. Escolha a IA e pergunte. O NEXUS manda junto as decisões do projeto e
+   as anotações do assunto. Dá para pôr e tirar com um clique.
 3. Troque de IA quando quiser: a conversa é a mesma, e uma confere a resposta da outra.
 4. **Guardar o que vale** separa as decisões e tarefas da resposta e avisa quando uma
    decisão nova troca uma antiga.
@@ -49,8 +50,12 @@ separação em conversas antigas.
 | DeepSeek | [chave da DeepSeek](https://platform.deepseek.com/api_keys) | por uso |
 | Qwen | [chave da Alibaba Cloud](https://modelstudio.console.alibabacloud.com/) | por uso |
 | Grok | [chave da xAI](https://console.x.ai/) | por uso |
-| OpenRouter | [uma chave para centenas de modelos](https://openrouter.ai/settings/keys) | grátis nos modelos `free` |
+| OpenRouter | botão **Entrar**, sem copiar chave | grátis nos modelos `free`, com limite por dia |
 | Ollama | [programa](https://ollama.com/download) que roda Qwen, DeepSeek e outros no seu computador | grátis, sem chave |
+
+**Jeito mais fácil de começar:** entrar no OpenRouter. Um login só já liga Gemini, DeepSeek,
+Qwen e Grok, começando pelos modelos grátis quando existem. Se depois você colar a chave de
+uma delas, a chave própria passa na frente.
 
 **Com programa oficial**, o login acontece no site da empresa; o NEXUS não vê nem guarda
 senha ou token. As perguntas rodam numa pasta vazia, com as ferramentas que mexem no
@@ -60,10 +65,14 @@ computador desligadas.
 Windows pela proteção da sua conta (DPAPI), nos outros sistemas num cofre local. Ela não
 volta para a tela, e dá para apagar em **Trocar chave**.
 
-**Em conjunto** põe de 2 a 4 IAs na mesma pergunta. Cada uma responde sem ver as outras, e
-a que você escolher junta tudo numa resposta só, seguindo as decisões do projeto e
-mostrando onde discordaram. Se uma falhar, as outras seguem. Só a resposta juntada entra na
-conversa. Cada pergunta conta no limite de todas.
+**Em conjunto** põe de 2 a 4 IAs na mesma pergunta:
+
+- todas recebem o mesmo contexto e nenhuma vê a resposta da outra;
+- a que você escolher junta tudo numa resposta só, sem saber qual das respostas é a dela;
+- nenhuma decisão do projeto muda na junção: quem propôs mudar aparece em "Onde discordaram";
+- se uma falhar ou travar, as outras seguem, e só a resposta juntada entra na conversa.
+
+Cada pergunta conta no limite de todas.
 
 **Copiar e colar** monta o texto para usar em qualquer outra IA.
 
