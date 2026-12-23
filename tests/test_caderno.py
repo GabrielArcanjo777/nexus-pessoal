@@ -193,6 +193,15 @@ class ImportarTest(Base):
                 ler_conversas(caminho)
 
 
+class ZipBombaTest(Base):
+    def test_zip_que_abre_enorme_e_recusado_antes_de_abrir(self):
+        arquivo = self.pasta / "bomba.zip"
+        with zipfile.ZipFile(arquivo, "w", zipfile.ZIP_DEFLATED) as pacote:
+            pacote.writestr("conversations.json", b"[" + b" " * 5_000_000 + b"]")
+        with self.assertRaisesRegex(ValueError, "fora do normal"):
+            ler_conversas(arquivo)
+
+
 class Servidor(Base):
     def setUp(self):
         super().setUp()
@@ -250,6 +259,30 @@ class RotasTest(Servidor):
         self.assertEqual(status, 200)
         self.assertIn("window.Rede", codigo)
         self.assertEqual(self.pedir("GET", "/assets/rede.js", Host="site.mau")[0], 403)
+
+    def test_ninguem_abre_o_nexus_em_moldura(self):
+        for caminho in ("/", "/painel", "/api/caderno/projetos", "/nada"):
+            conexao = http.client.HTTPConnection("127.0.0.1", self.servidor.server_port, timeout=10)
+            conexao.request("GET", caminho, headers={"Host": self.casa})
+            resposta = conexao.getresponse()
+            self.assertEqual(resposta.getheader("X-Frame-Options"), "DENY", caminho)
+            conexao.close()
+
+    def test_gravacoes_ao_mesmo_tempo_nao_se_apagam(self):
+        self.pedir("POST", "/api/caderno/projetos", {"nome": "Loja"})
+        respostas = []
+        pedidos = [threading.Thread(target=lambda i=i: respostas.append(
+            self.pedir("POST", "/api/caderno/guardar", {"projeto": "loja", "tipo": "tarefa", "texto": f"tarefa {i}"})[0])) for i in range(40)]
+        for pedido in pedidos:
+            pedido.start()
+        for pedido in pedidos:
+            pedido.join()
+        self.assertEqual(respostas, [200] * 40)
+        notas = json.loads(self.pedir("GET", "/api/caderno/notas?projeto=loja")[1])["notas"]
+        self.assertEqual({n["texto"] for n in notas}, {f"tarefa {i}" for i in range(40)})
+
+    def test_json_fundo_demais_vira_erro_claro(self):
+        self.assertEqual(self.pedir("POST", "/api/caderno/projetos", b'{"a":' + b"[" * 50_000)[0], 400)
 
     def test_painel_completo_continua(self):
         status, pagina = self.pedir("GET", "/painel")
