@@ -213,6 +213,7 @@ class Resposta:
     #: Quando várias IAs trabalham juntas: a resposta de cada uma, e quem está juntando.
     partes: list["Resposta"] = field(default_factory=list)
     junta: str = ""
+    apressada: bool = False
 
     def parar(self) -> None:
         self.parada = True

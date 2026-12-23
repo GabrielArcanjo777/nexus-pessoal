@@ -114,12 +114,13 @@ label { display: block; font-weight: 600; margin-bottom: 4px; }
 .modelo label { margin: 0; font-weight: 400; color: var(--apagado); }
 .modelo select { width: auto; max-width: 100%; min-width: 0; min-height: 44px; padding: 6px 10px; }
 .modelo .miudo { margin: 0; }
+.modelo input[type=text] { width: 250px; max-width: 100%; min-height: 44px; padding: 6px 10px; }
 .juntas { margin: 0 0 10px; }
 .juntas .quais { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0; padding: 0; border: 0; }
 .juntas .quais label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
 .juntas .quais input { width: 20px; height: 20px; margin: 0; accent-color: var(--fio); }
 .partes { list-style: none; margin: 0; padding: 0; }
-.fala + .partes { margin-top: 10px; }
+.fala + div > .partes { margin-top: 10px; }
 .partes li { display: flex; gap: 8px; }
 .partes span { color: var(--apagado); }
 .parte { margin-top: 8px; }
@@ -272,6 +273,7 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
     <div class="topo" id="topo" hidden>
       <select id="antigas" aria-label="Conversas deste projeto"></select>
       <button type="button" class="botao leve" id="nova-conversa">Nova</button>
+      <button type="button" class="botao leve" id="apagar-conversa">Apagar</button>
     </div>
     <ol class="conversa" id="conversa"></ol>
     <form id="pedir">
@@ -282,7 +284,7 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
       <div id="escrever">
         <textarea id="pedido" placeholder="Receber encomenda pelo site e avisar no WhatsApp"></textarea>
         <div class="linha"><button class="botao" id="enviar">Perguntar</button><button type="button" class="botao leve" id="parar" hidden>Parar</button><small id="conta"></small></div>
-        <div class="modelo" id="linha-modelo" hidden><label for="modelo">Modelo</label><select id="modelo"></select><button type="button" class="miudo" id="trocar-chave">Trocar chave</button></div>
+        <div class="modelo" id="linha-modelo" hidden><label for="modelo">Modelo</label><select id="modelo"></select><input type="text" id="modelo-busca" list="modelos" aria-label="Modelo" spellcheck="false" hidden><datalist id="modelos"></datalist><button type="button" class="miudo" id="trocar-chave"></button></div>
       </div>
       <p class="erro" role="alert"></p>
     </form>
@@ -391,8 +393,21 @@ async function abrir(projeto) {
   $("copiar").onclick = copiar;
   $("baixar").onclick = baixar;
   desenharIas();
-  $("modelo").onchange = () => pedir("modelo", { ia: quem(), modelo: $("modelo").value }).then(() => { ias[quem()].modelo = $("modelo").value; }, (falha) => { $("pedir").querySelector(".erro").textContent = falha.message; });
-  $("trocar-chave").onclick = () => { ias[quem()].estado = "chave"; trocarIa(); $("chave").focus(); };
+  $("modelo").onchange = () => trocarModelo($("modelo").value);
+  const busca = $("modelo-busca");
+  busca.onfocus = () => { busca.value = ""; };  // vazio, a lista mostra todos
+  busca.onblur = () => { busca.value = ias[quem()]?.modelo ?? ""; };
+  busca.onchange = () => { if (ias[quem()]?.modelos.includes(busca.value)) trocarModelo(busca.value).then(() => $("pedido").focus()); };
+  busca.onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
+  $("trocar-chave").onclick = () => { ias[quem()].estado = "chave"; trocarIa(); $("chave").closest("details")?.setAttribute("open", ""); $("chave").focus(); };
+  let certeza = 0;
+  $("apagar-conversa").onclick = async () => {
+    const botao = $("apagar-conversa");
+    if (Date.now() - certeza > 4000) { certeza = Date.now(); botao.textContent = "Apagar mesmo?"; setTimeout(() => { botao.textContent = "Apagar"; }, 4000); return; }
+    certeza = 0; botao.textContent = "Apagar";
+    try { await pedir("apagar-conversa", { projeto: atual.slug, id: conversa.id }); const lista = await listarConversas(); lista.length ? await verConversa(lista[0].id) : mostrar(null); }
+    catch (falha) { $("pedir").querySelector(".erro").textContent = falha.message; }
+  };
   $("parar").onclick = () => pedir("parar", { projeto: atual.slug, id: conversa.id });
   $("nova-conversa").onclick = () => { mostrar(null); $("pedido").focus(); };
   $("antigas").onchange = () => verConversa($("antigas").value);
@@ -565,7 +580,7 @@ const NOME_IA = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", deepse
 const nomeDe = (id) => id === "juntas" ? "Em conjunto" : NOME_IA[id] ?? "NEXUS";
 const quem = () => document.querySelector("[name=ia]:checked")?.value ?? "outra";
 /** Antes da primeira resposta do servidor, as duas de fábrica. */
-const ligadas = () => Object.keys(NOME_IA).filter((id) => Object.keys(ias).length ? ias[id]?.ligada : id === "claude" || id === "chatgpt");
+const ligadas = () => Object.keys(NOME_IA).filter((id) => Object.keys(ias).length ? ias[id]?.ligada : ["claude", "chatgpt", "openrouter"].includes(id));
 const prontas = () => ligadas().filter((id) => ias[id]?.estado === "pronto");
 /** As outras que podem responder: primeiro as que já falaram nesta conversa. */
 const outrasIas = (ia) => {
@@ -617,6 +632,11 @@ function desenharIas() {
   }), el("button", { type: "button", className: "miudo", onclick: escolherIas }, "Escolher IAs"));
   if (antes) marcarIa(antes);
 }
+async function trocarModelo(modelo) {
+  const ia = quem();
+  try { await pedir("modelo", { ia, modelo }); ias[ia].modelo = modelo; if (quem() === ia) $("modelo-busca").value = modelo; }
+  catch (falha) { $("pedir").querySelector(".erro").textContent = falha.message; }
+}
 async function escolherIas() {
   $("escolher-erro").textContent = "";
   $("escolhas").replaceChildren(...Object.values(ias).map((ia) => {
@@ -659,9 +679,16 @@ function trocarIa() {
   $("pedir").querySelector(".erro").textContent = "";
   $("linha-modelo").hidden = !pronta || !ia?.modelos?.length;
   if (!$("linha-modelo").hidden) {
-    const marca = ia.chave + ia.modelos.length;
-    if ($("modelo").dataset.marca !== marca) { $("modelo").dataset.marca = marca; $("modelo").replaceChildren(...ia.modelos.map((m) => el("option", { value: m }, m))); }
-    $("modelo").value = ia.modelo; $("trocar-chave").hidden = ia.tipo !== "chave";
+    const marca = ia.chave + ia.tipo + ia.modelos.length;
+    const muitos = ia.modelos.length > 40;
+    if ($("modelo").dataset.marca !== marca) {
+      $("modelo").dataset.marca = marca;
+      $(muitos ? "modelos" : "modelo").replaceChildren(...ia.modelos.map((m) => el("option", { value: m }, muitos ? "" : m)));
+    }
+    $("modelo").hidden = muitos; $("modelo-busca").hidden = !muitos;
+    $(muitos ? "modelo-busca" : "modelo").value = ia.modelo;
+    $("trocar-chave").hidden = ia.tipo === "local";
+    $("trocar-chave").textContent = ia.tipo === "ponte" ? "Pelo OpenRouter. Usar chave própria" : "Trocar chave";
   }
   if (!pronta) ligar(ia); else delete $("ligar").dataset.marca;
   if (conversa) desenharConversa();
@@ -711,11 +738,32 @@ function pedirChave(caixa, ia) {
   campo.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); conectar.click(); } };
   const linha = el("div", { className: "linha" }, conectar);
   if (ia.modelos?.length) linha.append(
-    el("button", { type: "button", className: "miudo", onclick: () => verIas().catch((falha) => { erro.textContent = falha.message; }) }, "Cancelar"),
-    el("button", { type: "button", className: "miudo", onclick: () => pedir("esquecer-chave", { ia: ia.chave }).then(() => verIas()).then(() => { delete caixa.dataset.marca; trocarIa(); }, (falha) => { erro.textContent = falha.message; }) }, "Apagar a chave"));
-  caixa.replaceChildren(el("p", {}, `${ia.precisa} `, linkPara(ia.pagina, "Criar chave"), "."),
-    el("label", { htmlFor: "chave" }, `Chave do ${ia.nome}`), campo, linha, erro,
-    el("p", { className: "sobre", style: "margin-top:10px" }, `${ia.destino} A chave fica cifrada neste computador.`));
+    el("button", { type: "button", className: "miudo", onclick: () => verIas().catch((falha) => { erro.textContent = falha.message; }) }, "Cancelar"));
+  if (ia.modelos?.length && ia.tipo === "chave") linha.append(
+    el("button", { type: "button", className: "miudo", onclick: () => pedir("esquecer-chave", { ia: ia.chave }).then(() => verIas()).then(() => { delete caixa.dataset.marca; trocarIa(); }, (falha) => { erro.textContent = falha.message; }) }, ia.login ? "Sair" : "Apagar a chave"));
+  const rotulo = el("label", { htmlFor: "chave" }, `Chave do ${ia.nome}`);
+  const destino = el("p", { className: "sobre", style: "margin-top:10px" }, `${ia.destino} A chave fica cifrada neste computador.`);
+  if (!ia.login) {
+    const atalho = ias.openrouter?.estado === "pronto" ? "" : el("p", {}, "Sem chave? ", el("button", { type: "button", className: "miudo", onclick: () => irPara("openrouter").catch((falha) => { erro.textContent = falha.message; }) }, "Entre pelo OpenRouter"));
+    caixa.replaceChildren(el("p", {}, `${ia.precisa} `, linkPara(ia.pagina, "Criar chave"), "."), rotulo, campo, linha, erro, atalho, destino);
+    return;
+  }
+  const aviso = el("p", {}, ia.precisa), entrar = el("button", { type: "button", className: "botao" }, "Entrar no " + ia.nome);
+  entrar.onclick = async () => {
+    erro.textContent = "";
+    try {
+      const { endereco } = await pedir("entrar", { ia: ia.chave });
+      aviso.replaceChildren("Autorize no navegador. Aqui muda sozinho. ", linkPara(endereco, "Não abriu? Clique aqui"), ".");
+      const olhar = async (vezes) => { if (!caixa.isConnected || caixa.hidden || quem() !== ia.chave || vezes > 200) return; await verIas().catch(() => {}); espera = setTimeout(olhar, 3000, vezes + 1); };
+      clearTimeout(espera); espera = setTimeout(olhar, 3000, 0);
+    } catch (falha) { erro.textContent = falha.message; }
+  };
+  caixa.replaceChildren(aviso, entrar, el("details", { className: "parte" }, el("summary", {}, "Já tenho uma chave"), rotulo, campo, linha), erro, destino);
+}
+/** Mostra a IA na lista, se ainda não estiver, e vai para ela. */
+async function irPara(id) {
+  if (!ias[id].ligada) { await pedir("ligar-ia", { ia: id, ligada: true }); await verIas(); }
+  marcarIa(id); lembrar(id, "ia"); trocarIa();
 }
 async function listarConversas() {
   const lista = (await pedir("conversas?projeto=" + encodeURIComponent(atual.slug))).conversas;
@@ -818,7 +866,9 @@ function pensando(ia, usadas) {
 }
 const ESTADO = { pensando: "pensando", escrevendo: "escrevendo", pronta: "respondeu", falhou: "não respondeu" };
 function trabalhando({ partes, junta }) {
-  return el("ul", { className: "partes" }, ...partes.map((p) => el("li", {}, NOME_IA[p.quem], el("span", {}, junta === p.quem ? "juntando as respostas" : ESTADO[p.estado]))));
+  const faltam = partes.some((p) => p.estado === "pensando" || p.estado === "escrevendo"), chegou = partes.some((p) => p.estado === "pronta");
+  const lista = el("ul", { className: "partes" }, ...partes.map((p) => el("li", {}, NOME_IA[p.quem], el("span", {}, junta === p.quem ? "juntando as respostas" : ESTADO[p.estado]))));
+  return el("div", {}, lista, faltam && chegou ? acao("Não esperar as outras", () => pedir("apressar", { projeto: atual.slug, id: conversa.id })) : "");
 }
 function minha(m) {
   const li = el("li", { className: "eu" }, el("div", { className: "fala" }, m.conferir ? "Confira a última resposta." : m.texto));
@@ -837,6 +887,10 @@ function dela(m, outra) {
     li.append(el("br"));
   }
   if (m.parada) li.append(el("small", {}, "Você parou aqui."), el("br"));
+  li.append(acao("Copiar", async (botao) => {
+    botao.textContent = (await paraArea(m.texto, li.querySelector(".fala"))) ? "Copiado" : "Aperte Ctrl+C";
+    setTimeout(() => { botao.textContent = "Copiar"; }, 2000);
+  }));
   li.append(acao("Guardar o que vale", async () => {
     if (caixa.childElementCount) return caixa.replaceChildren();
     mostrarSugestoes(caixa, (await pedir("sugerir", { projeto: atual.slug, texto: m.texto })).sugestoes, nomeDe(m.quem), () => {});
