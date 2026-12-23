@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 import secrets
+import subprocess
+import sys
 import tempfile
 import threading
 import urllib.parse
@@ -21,6 +24,7 @@ from .caderno import Caderno, ler_conversas, sugerir_da_conversa
 from .conexoes import Falha, Resposta
 from .conversa import Conversas
 from .ias import Ias, OpenRouter
+from .obra import Obras
 
 PAGINA = Path(__file__).resolve().parent / "static" / "caderno.html"
 REDE = PAGINA.with_name("rede.js")
@@ -46,6 +50,14 @@ def _lista(valor) -> list[str]:
     return valor
 
 
+def _abrir_pasta(pasta: Path) -> None:
+    """Abre no gerenciador de arquivos. O caminho vem do NEXUS, nunca da tela."""
+    if os.name == "nt":
+        os.startfile(pasta)  # noqa: S606
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(pasta)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 def handler(storage, vault=None, **opcoes):
     codigo = opcoes.pop("csrf_token", None) or secrets.token_urlsafe(32)
     completo = dashboard.handler(storage, vault, csrf_token=codigo, **opcoes)
@@ -53,6 +65,7 @@ def handler(storage, vault=None, **opcoes):
     andando: dict[str, Resposta] = {}
     trava = threading.Lock()
     ias = Ias(storage.data_dir)
+    obras = Obras(storage.data_dir / "obras", ias)
 
     def conversas(caderno: Caderno) -> Conversas:
         return Conversas(caderno, andando, trava, ias)
@@ -70,6 +83,9 @@ def handler(storage, vault=None, **opcoes):
             return {"conversas": conversas(caderno).lista(q.get("projeto", ""))}
         if rota == "ver":
             return conversas(caderno).ver(q.get("projeto", ""), q.get("id", ""))
+        if rota in {"obra", "obra-arquivo"}:
+            slug = caderno._projeto(q.get("projeto", ""))["slug"]
+            return {"obra": obras.ver(slug)} if rota == "obra" else obras.arquivo(slug, q.get("caminho", ""))
         raise _Recusa("Rota não encontrada.", 404)
 
     def escrever(caderno: Caderno, rota: str, d: dict, casa: str = ""):
@@ -126,6 +142,17 @@ def handler(storage, vault=None, **opcoes):
                                              quais=_lista(d.get("quais")), junta=str(d.get("junta") or ""))
         if rota == "parar":
             return conversas(caderno).parar(slug, str(d.get("id") or ""))
+        if rota.startswith("obra-"):
+            slug = caderno._projeto(slug)["slug"]
+            if rota == "obra-planejar":
+                return {"obra": obras.planejar(conversas(caderno), slug, str(d.get("texto") or ""), _lista(d.get("quais")), str(d.get("junta") or ""), d.get("do_zero") is True)}
+            if rota == "obra-construir":
+                return {"obra": obras.construir(slug)}
+            if rota == "obra-parar":
+                return obras.parar(slug)
+            if rota == "obra-pasta":
+                _abrir_pasta(obras.pasta(slug))
+                return {"ok": True}
         if rota == "apressar":
             return conversas(caderno).apressar(slug, str(d.get("id") or ""))
         if rota == "apagar-conversa":
@@ -152,6 +179,9 @@ def handler(storage, vault=None, **opcoes):
                 self._json({"error": str(erro)}, erro.status)
             except Falha as erro:
                 self._json({"error": str(erro)}, 409)
+            except OSError as erro:
+                self.log_error("caderno: %r", erro)
+                self._json({"error": "Não consegui abrir. Tente de novo."}, 500)
             except KeyError as erro:
                 self._json({"error": str(erro.args[0]) if erro.args else "Não encontrado."}, 404)
             except (ValueError, TypeError) as erro:
@@ -182,6 +212,10 @@ def handler(storage, vault=None, **opcoes):
             if url.path.startswith("/volta/"):  # o navegador voltando do login do OpenRouter
                 if self._local():
                     self._voltou(url.path[len("/volta/"):], urllib.parse.parse_qs(url.query).get("code", [""])[0])
+                return None
+            if url.path == PREFIXO + "obra.zip":
+                if self._local():
+                    self._zip(urllib.parse.parse_qs(url.query).get("projeto", [""])[0])
                 return None
             if url.path.startswith(PREFIXO):
                 if self._local():
@@ -215,6 +249,12 @@ def handler(storage, vault=None, **opcoes):
                 return None
             self._responder(lambda c: escrever(c, rota, dados, f"http://localhost:{self.server.server_port}"))
             return None
+
+        def _zip(self, slug: str) -> None:
+            try:
+                self._send(obras.zip(slug), "application/zip")
+            except KeyError as erro:
+                self._json({"error": str(erro.args[0])}, 404)
 
         def _voltou(self, volta: str, codigo_do_login: str) -> None:
             try:
