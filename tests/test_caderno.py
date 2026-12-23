@@ -29,7 +29,7 @@ def no(numero, pai, papel, texto):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        pasta = tempfile.TemporaryDirectory()
+        pasta = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # o Windows não apaga banco aberto
         self.addCleanup(pasta.cleanup)
         self.pasta = Path(pasta.name)
         self.dados = desktop.prepare_home(self.pasta / "home")
