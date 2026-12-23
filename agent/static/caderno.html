@@ -119,6 +119,20 @@ label { display: block; font-weight: 600; margin-bottom: 4px; }
 .juntas .quais { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0; padding: 0; border: 0; }
 .juntas .quais label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
 .juntas .quais input { width: 20px; height: 20px; margin: 0; accent-color: var(--fio); }
+.obra:not(:empty) { margin-bottom: 26px; padding-bottom: 14px; border-bottom: 1px solid var(--linha); }
+.obra h3 { margin-top: 0; }
+.obra .sobre { margin-bottom: 14px; }
+.obra .fazendo::after { background: var(--lilas) !important; border-right-color: transparent !important; }
+.obra .espera::after { background: var(--lilas) !important; border-color: var(--campo) !important; }
+.obra .parte-titulo { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
+.obra .quem { color: var(--apagado); }
+.obra .linha { margin: 0 0 16px; }
+.obra .miudo { margin-right: 0; }
+.arquivos { list-style: none; margin: 0 0 12px; padding: 0; }
+.arquivos summary { min-height: 40px; padding: 8px 0; cursor: pointer; overflow-wrap: anywhere; }
+.arquivos li { border-top: 1px solid var(--linha); }
+.zero { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
+.zero input { width: 20px; height: 20px; margin: 0; accent-color: var(--fio); }
 .partes { list-style: none; margin: 0; padding: 0; }
 .fala + div > .partes { margin-top: 10px; }
 .partes li { display: flex; gap: 8px; }
@@ -192,6 +206,7 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
   .nova { animation: chegar .3s ease-out; }
   .conversa > li.chegando::after { animation: girar .9s linear infinite; }
 }
+@media (prefers-reduced-motion: no-preference) { .obra .fazendo::after { animation: girar .9s linear infinite; } }
 @keyframes prender { from { transform: scale(.4); background: #fff; } }
 @keyframes puxar { from { transform: scaleY(0); } }
 @keyframes girar { to { transform: rotate(1turn); } }
@@ -276,6 +291,7 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
       <button type="button" class="botao leve" id="apagar-conversa">Apagar</button>
     </div>
     <ol class="conversa" id="conversa"></ol>
+    <div class="obra" id="obra" hidden></div>
     <form id="pedir">
       <h2><label for="pedido">O que você quer fazer agora?</label></h2>
       <fieldset class="ias" id="ias" aria-label="Quem responde"></fieldset>
@@ -284,6 +300,7 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
       <div id="escrever">
         <textarea id="pedido" placeholder="Receber encomenda pelo site e avisar no WhatsApp"></textarea>
         <div class="linha"><button class="botao" id="enviar">Perguntar</button><button type="button" class="botao leve" id="parar" hidden>Parar</button><small id="conta"></small></div>
+        <label class="zero" id="linha-zero" hidden><input type="checkbox" id="do-zero">Começar do zero</label>
         <div class="modelo" id="linha-modelo" hidden><label for="modelo">Modelo</label><select id="modelo"></select><input type="text" id="modelo-busca" list="modelos" aria-label="Modelo" spellcheck="false" hidden><datalist id="modelos"></datalist><button type="button" class="miudo" id="trocar-chave"></button></div>
       </div>
       <p class="erro" role="alert"></p>
@@ -371,13 +388,14 @@ function comeco() {
 }
 const NO_IA = (id) => ({ id, tipo: "ia", nome: NOME_IA[id] });
 async function abrir(projeto) {
-  atual = projeto; rede = null; clearTimeout(vigia); clearTimeout(espera); conversa = null; contexto = null; com = new Set(); sem = new Set(); aberta = null;
+  atual = projeto; rede = null; obra = null; clearTimeout(vigiaObra); clearTimeout(vigia); clearTimeout(espera); conversa = null; contexto = null; com = new Set(); sem = new Set(); aberta = null;
   lembrar(projeto.slug); menu();
   $("tela").replaceChildren($("t-projeto").content.cloneNode(true));
   $("p-nome").textContent = projeto.nome;
   $("p-sobre").textContent = projeto.sobre;
   aoEnviar($("anotar"), () => anotar());
   aoEnviar($("pedir"), async () => {
+    if (quem() === "construir") return planejarObra();
     if (quem() !== "outra") return perguntar({ texto: $("pedido").value });
     com = new Set(); sem = new Set(); await montar(); $("saida").scrollIntoView({ block: "nearest" });
   });
@@ -408,7 +426,7 @@ async function abrir(projeto) {
     try { await pedir("apagar-conversa", { projeto: atual.slug, id: conversa.id }); const lista = await listarConversas(); lista.length ? await verConversa(lista[0].id) : mostrar(null); }
     catch (falha) { $("pedir").querySelector(".erro").textContent = falha.message; }
   };
-  $("parar").onclick = () => pedir("parar", { projeto: atual.slug, id: conversa.id });
+  $("parar").onclick = () => quem() === "construir" ? pedir("obra-parar", { projeto: atual.slug }) : pedir("parar", { projeto: atual.slug, id: conversa.id });
   $("nova-conversa").onclick = () => { mostrar(null); $("pedido").focus(); };
   $("antigas").onchange = () => verConversa($("antigas").value);
   trocarModo("lista");
@@ -476,7 +494,7 @@ function desenharRede() {
 }
 async function clicarNaRede(no) {
   if (no.tipo === "ia") {
-    if (quem() === "juntas") return alternarJunta(no.id, !juntas().quais.includes(no.id));
+    if (varias()) return alternarJunta(no.id, !juntas().quais.includes(no.id));
     marcarIa(no.id); lembrar(no.id, "ia"); trocarIa(); $("pedido").focus();
     return;
   }
@@ -577,7 +595,7 @@ async function baixar() {
 
 /* ------------------------------------------------- conversa com as IAs */
 const NOME_IA = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", deepseek: "DeepSeek", qwen: "Qwen", grok: "Grok", openrouter: "OpenRouter", ollama: "Ollama" };
-const nomeDe = (id) => id === "juntas" ? "Em conjunto" : NOME_IA[id] ?? "NEXUS";
+const nomeDe = (id) => id === "juntas" ? "Em conjunto" : id === "construir" ? "Construir" : NOME_IA[id] ?? "NEXUS";
 const quem = () => document.querySelector("[name=ia]:checked")?.value ?? "outra";
 /** Antes da primeira resposta do servidor, as duas de fábrica. */
 const ligadas = () => Object.keys(NOME_IA).filter((id) => Object.keys(ias).length ? ias[id]?.ligada : ["claude", "chatgpt", "openrouter"].includes(id));
@@ -602,11 +620,12 @@ function alternarJunta(id, por) {
   if (por ? quais.length < MAX_JUNTAS : quais.length > 2) mudarJuntas({ quais: por ? [...quais, id] : quais.filter((q) => q !== id) });
 }
 /** Quem vai receber a próxima pergunta. */
-const destinos = () => quem() === "juntas" ? juntas().quais : NOME_IA[quem()] ? [quem()] : [];
+const varias = () => quem() === "juntas" || quem() === "construir";
+const destinos = () => varias() ? juntas().quais : NOME_IA[quem()] ? [quem()] : [];
 function desenharJuntas() {
   const caixa = $("juntas"), boas = prontas(), { quais, junta } = juntas();
   if (boas.length < 2) { caixa.dataset.marca = ""; caixa.replaceChildren(el("p", { className: "sobre" }, "Ligue pelo menos duas IAs para elas trabalharem juntas.")); return; }
-  const marca = [boas, quais, junta].join("|");
+  const construindo = quem() === "construir", marca = [boas, quais, junta, construindo].join("|");
   if (caixa.dataset.marca === marca) return;
   caixa.dataset.marca = marca;
   const foco = document.activeElement?.closest("#juntas") ? document.activeElement.id : "";
@@ -616,8 +635,8 @@ function desenharJuntas() {
   }));
   grupo.setAttribute("aria-label", "Quais trabalham juntas");
   const fecha = el("select", { id: "junta", onchange: (e) => mudarJuntas({ junta: e.target.value }) }, ...quais.map((id) => el("option", { value: id, selected: id === junta }, NOME_IA[id])));
-  caixa.replaceChildren(grupo, el("div", { className: "modelo" }, el("label", { htmlFor: "junta" }, "Quem junta no final"), fecha),
-    el("p", { className: "sobre" }, "Cada uma responde sem ver a outra, e sai uma resposta só. Conta no limite de todas."));
+  caixa.replaceChildren(grupo, el("div", { className: "modelo" }, el("label", { htmlFor: "junta" }, construindo ? "Quem planeja e confere" : "Quem junta no final"), fecha),
+    el("p", { className: "sobre" }, construindo ? "Cada uma faz uma parte do projeto, ao mesmo tempo. Cada arquivo é de uma só, então ninguém mexe no trabalho da outra." : "Cada uma responde sem ver a outra, e sai uma resposta só. Conta no limite de todas."));
   if (foco) document.getElementById(foco)?.focus();
 }
 function marcarIa(id) { (document.querySelector(`[name=ia][value=${id}]`) ?? document.querySelector("[name=ia]")).checked = true; }
@@ -626,7 +645,7 @@ function desenharIas() {
   const marca = ligadas().join();
   if ($("ias").dataset.marca === marca) return;
   $("ias").dataset.marca = marca;
-  $("ias").replaceChildren(...[...ligadas(), ...(ligadas().length > 1 ? ["juntas"] : []), "outra"].map((id) => {
+  $("ias").replaceChildren(...[...ligadas(), ...(ligadas().length > 1 ? ["juntas", "construir"] : []), "outra"].map((id) => {
     const radio = el("input", { type: "radio", name: "ia", value: id, onchange: () => { lembrar(id, "ia"); trocarIa(); } });
     return el("label", {}, radio, id === "outra" ? "Copiar e colar" : nomeDe(id));
   }), el("button", { type: "button", className: "miudo", onclick: escolherIas }, "Escolher IAs"));
@@ -669,12 +688,12 @@ async function verIas(primeira) {
 function trocarIa() {
   clearTimeout(espera);
   const ia = ias[quem()], pronta = !ia || ia.estado === "pronto";
-  const conjunto = quem() === "juntas";
+  const conjunto = varias(), construir = quem() === "construir";
   $("juntas").hidden = !conjunto;
   if (conjunto) desenharJuntas();
   $("ligar").hidden = pronta; $("escrever").hidden = !pronta || (conjunto && prontas().length < 2);
   $("saida").hidden = quem() !== "outra" || !$("contexto").textContent;
-  $("enviar").textContent = ia || conjunto ? "Perguntar" : "Montar contexto";
+  $("enviar").textContent = construir ? "Montar o plano" : ia || conjunto ? "Perguntar" : "Montar contexto";
   $("conta").textContent = ia?.conta === "chave" ? "Sua conta usa chave de API: cobra por pergunta." : "";
   $("pedir").querySelector(".erro").textContent = "";
   $("linha-modelo").hidden = !pronta || !ia?.modelos?.length;
@@ -690,6 +709,8 @@ function trocarIa() {
     $("trocar-chave").hidden = ia.tipo === "local";
     $("trocar-chave").textContent = ia.tipo === "ponte" ? "Pelo OpenRouter. Usar chave própria" : "Trocar chave";
   }
+  $("obra").hidden = !construir; $("conversa").hidden = construir; $("topo").hidden = construir || !$("antigas").options.length;
+  if (construir) verObra().catch(() => {}); else { clearTimeout(vigiaObra); $("linha-zero").hidden = true; $("pedido").hidden = false; $("pedir").querySelector("h2").hidden = false; const andando = conversa?.andamento && !conversa.andamento.fim; $("parar").hidden = !andando; $("enviar").hidden = Boolean(andando); }
   if (!pronta) ligar(ia); else delete $("ligar").dataset.marca;
   if (conversa) desenharConversa();
   desenharRede();
@@ -765,10 +786,74 @@ async function irPara(id) {
   if (!ias[id].ligada) { await pedir("ligar-ia", { ia: id, ligada: true }); await verIas(); }
   marcarIa(id); lembrar(id, "ia"); trocarIa();
 }
+/* ----------------------------------------- várias IAs, um projeto só */
+let obra = null, vigiaObra = 0;
+const ESTADO_OBRA = { planejando: "Dividindo o trabalho", plano: "O plano", construindo: "Construindo", conferindo: "Conferindo se tudo encaixa", consertando: "Consertando o que não encaixou", pronta: "Pronto", parada: "Parou no meio", falhou: "Não deu certo" };
+const ANDANDO = new Set(["planejando", "construindo", "conferindo", "consertando"]);
+async function planejarObra() {
+  const { obra: nova } = await pedir("obra-planejar", { projeto: atual.slug, texto: $("pedido").value, ...juntas(), do_zero: $("do-zero").checked });
+  $("pedido").value = ""; $("do-zero").checked = false;
+  mostrarObra(nova); $("mesa").scrollTop = 0;
+}
+async function verObra() {
+  const slug = atual.slug, { obra: nova } = await pedir("obra?projeto=" + encodeURIComponent(slug));
+  if (atual?.slug === slug && quem() === "construir") mostrarObra(nova);
+}
+function mostrarObra(nova) {
+  clearTimeout(vigiaObra);
+  const antes = new Map((obra?.versao === nova?.versao ? obra?.partes ?? [] : []).map((p) => [p.id, p.estado]));
+  obra = nova;
+  const andando = Boolean(nova) && ANDANDO.has(nova.estado);
+  $("parar").hidden = !andando; $("enviar").hidden = andando; $("juntas").hidden = andando;
+  $("mesa").classList.remove("com-conversa");
+  $("linha-zero").hidden = andando || !nova?.arquivos.length;
+  $("pedido").placeholder = nova?.arquivos.length ? "O que mudar no projeto" : "Site da loja com cardápio, carrinho e pedido pelo WhatsApp";
+  $("pedido").hidden = andando; $("pedir").querySelector("h2").hidden = andando;
+  if (rede) for (const p of nova?.partes ?? []) if (p.estado === "fazendo" && antes.get(p.id) !== "fazendo") rede.perguntar(nova.notas, p.quem, rede.agora());
+  desenharObra();
+  // Se o servidor sumir, para de perguntar e diz por quê.
+  if (andando) vigiaObra = setTimeout(() => verObra().catch((falha) => { $("pedir").querySelector(".erro").textContent = falha.message; }), 900);
+}
+function desenharObra() {
+  const caixa = $("obra"), marca = JSON.stringify(obra);
+  if (caixa.dataset.marca === marca) return;
+  caixa.dataset.marca = marca;
+  if (!obra) return caixa.replaceChildren();
+  const abertos = new Set([...caixa.querySelectorAll("details[open]")].map((d) => d.dataset.caminho));
+  const { estado, partes, arquivos, problemas, erro, fora } = obra, mandar = (rota) => async () => mostrarObra((await pedir(rota, { projeto: atual.slug })).obra);
+  const botao = (nome, fazer, classe = "botao") => { const b = acao(nome, fazer); b.className = classe; return b; };
+  const itens = partes.map((p) => {
+    const li = el("li", { className: p.estado }, el("div", { className: "parte-titulo" }, el("h3", {}, p.titulo), p.quem ? el("span", { className: "quem" }, `${NOME_IA[p.quem]}${p.estado === "fazendo" ? " fazendo" : ""}`) : ""), el("small", {}, p.arquivos.join(", ")));
+    return li;
+  });
+  const fim = el("div", { className: "linha" });
+  if (estado === "plano") fim.append(botao("Construir", mandar("obra-construir")));
+  if (estado === "parada") fim.append(botao("Continuar", mandar("obra-construir")));
+  if (arquivos.length && !ANDANDO.has(estado) && estado !== "plano") fim.append(
+    botao("Abrir a pasta", () => pedir("obra-pasta", { projeto: atual.slug }), estado === "pronta" ? "botao" : "botao leve"), botao("Baixar ZIP", baixarObra, "botao leve"));
+  const lista = el("ul", { className: "arquivos" }, ...arquivos.map((a) => {
+    const texto = el("pre", { tabIndex: 0 }), dobra = el("details", { open: abertos.has(a.caminho) }, el("summary", {}, a.caminho), texto);
+    dobra.dataset.caminho = a.caminho;
+    const abrir = async () => { if (dobra.open && !texto.textContent) try { texto.textContent = (await pedir(`obra-arquivo?projeto=${encodeURIComponent(atual.slug)}&caminho=${encodeURIComponent(a.caminho)}`)).texto || " "; } catch (falha) { texto.textContent = falha.message; } };
+    dobra.ontoggle = abrir;
+    return el("li", {}, dobra);
+  }));
+  const saiu = Object.entries(fora).map(([ia, motivo]) => el("p", { className: "sobre" }, `${NOME_IA[ia]} saiu e a parte dela passou para outra. ${motivo}`));
+  caixa.replaceChildren(el("h2", { role: "status" }, ESTADO_OBRA[estado]), el("p", { className: "sobre" }, obra.resumo || obra.pedido.slice(0, 200)),
+    erro ? el("p", { className: "erro", style: "margin:0 0 12px" }, erro) : "", ...(estado === "pronta" || ANDANDO.has(estado) ? saiu : []),
+    problemas.length && estado === "pronta" ? el("div", {}, el("p", {}, "Ainda não encaixa:"), el("ul", {}, ...problemas.map((q) => el("li", {}, `${q.arquivo}: ${q.o_que}`)))) : "",
+    el("ol", { className: "conversa" }, ...itens), fim, arquivos.length && estado !== "plano" ? lista : "");
+}
+async function baixarObra() {
+  const resposta = await fetch("/api/caderno/obra.zip?projeto=" + encodeURIComponent(atual.slug));
+  if (!resposta.ok) throw new Error((await resposta.json()).error);
+  const link = el("a", { href: URL.createObjectURL(await resposta.blob()), download: atual.slug + ".zip" });
+  link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
 async function listarConversas() {
   const lista = (await pedir("conversas?projeto=" + encodeURIComponent(atual.slug))).conversas;
   $("antigas").replaceChildren(...lista.map((c) => el("option", { value: c.id }, c.titulo)));
-  $("topo").hidden = !lista.length;
+  $("topo").hidden = !lista.length || quem() === "construir";
   return lista;
 }
 async function verConversa(id) {
@@ -785,7 +870,7 @@ function mostrar(dados) {
   if (dados) $("antigas").value = dados.id; else $("antigas").selectedIndex = -1;
   desenharConversa();
   const andando = dados?.andamento && !dados.andamento.fim;
-  $("parar").hidden = !andando; $("enviar").hidden = Boolean(andando);
+  if (quem() !== "construir") { $("parar").hidden = !andando; $("enviar").hidden = Boolean(andando); }
   if (andando) vigia = setTimeout(acompanhar, 500, dados.id);
 }
 async function acompanhar(id) {
@@ -824,6 +909,7 @@ const passarPara = (ia, dados) => () => { marcarIa(ia); trocarIa(); return pergu
 function desenharConversa() {
   const mesa = $("mesa"), noFim = mesa.scrollHeight - mesa.scrollTop - mesa.clientHeight < 80;
   const { mensagens = [], andamento } = conversa ?? {};
+  if (quem() === "construir") return;
   mesa.classList.toggle("com-conversa", mensagens.length > 0);
   $("pedido").placeholder = mensagens.length ? "Continue a conversa" : "Receber encomenda pelo site e avisar no WhatsApp";
   // Só troca o que mudou: redesenhar tudo apagaria as sugestões abertas e a seleção de texto.

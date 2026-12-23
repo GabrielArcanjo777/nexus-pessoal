@@ -74,6 +74,19 @@ volta para a tela, e dá para apagar em **Trocar chave**.
 
 Cada pergunta conta no limite de todas.
 
+**Construir** põe de 2 a 4 IAs para fazer um projeto só, cada uma com a sua parte:
+
+1. Uma planeja: divide o pedido em partes e escreve o que precisa ser igual em todas. Nada
+   começa antes de você aprovar.
+2. Todas constroem ao mesmo tempo. **Cada arquivo tem uma dona só**, e o NEXUS recusa o que
+   uma IA mandar fora dos arquivos dela. Se uma cair, outra assume a parte.
+3. O NEXUS confere se encaixou (código que não abre, ligação para arquivo que não existe) e
+   uma IA revisa. O que não encaixa volta para conserto uma vez; o que sobrar aparece na tela.
+
+Dá para parar e continuar sem refazer o que está pronto, pedir mudanças, abrir a pasta ou
+baixar o ZIP. Cada construção é uma versão nova, e a anterior fica guardada. O NEXUS só
+grava os arquivos: nada do que as IAs escrevem é executado.
+
 **Copiar e colar** monta o texto para usar em qualquer outra IA.
 
 O painel com planejador, integrações e gateway continua em **Painel completo**, com
