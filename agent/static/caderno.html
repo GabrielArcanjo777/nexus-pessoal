@@ -1193,7 +1193,7 @@ function desenharSkills() {
   $("skills-lista").replaceChildren(...skills.filter((s) => s.grupo === grupoAberto).map((s) => {
     const marca = el("input", { type: "checkbox", checked: ligadas.includes(s.id), disabled: !ligadas.includes(s.id) && ligadas.length >= maximo });
     marca.onchange = () => ligarSkill(s.id, marca);
-    const texto = el("pre", { tabIndex: 0 }), dobra = el("details", {}, el("summary", {}, `Ver o guia (${s.autor})`), texto);
+    const texto = el("pre", { tabIndex: 0 }), dobra = el("details", {}, el("summary", {}, `Ver o guia (${s.autor}, ${s.tokens.toLocaleString("pt-BR")} tokens)`), texto);
     dobra.ontoggle = async () => { if (dobra.open && !texto.textContent) try { texto.textContent = (await pedir("skill?id=" + encodeURIComponent(s.id))).texto; } catch (falha) { texto.textContent = falha.message; } };
     if (s.fonte) dobra.append(el("p", {}, el("a", { href: s.fonte, target: "_blank", rel: "noreferrer" }, "Original no GitHub"), `, licença ${s.licenca}`));
     return el("li", {}, el("label", {}, marca, el("span", {}, el("strong", {}, s.titulo), el("small", {}, s.serve))), dobra);
