@@ -35,8 +35,7 @@ Python 3.11, SQLite, sem framework web. O GitHub Actions testa e monta para Wind
 
 ## Como foi feito
 
-Programei com IA: a maior parte do código foi escrita pelo Claude Code, e os commits mostram
-isso. As decisões foram minhas: uma memória que serve em qualquer IA, a pessoa escolher quais
+Programei com IA: a maior parte do código foi escrita pelo Claude Code. As decisões foram minhas: uma memória que serve em qualquer IA, a pessoa escolher quais
 usa, cada IA cuidar de uma parte sem mexer na da outra, os dados ficarem no computador e medir
 antes de dizer que funciona.
 
