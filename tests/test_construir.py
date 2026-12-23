@@ -336,6 +336,36 @@ class ConstruirTest(Base):
 
 
 class RotasConstruirTest(Servidor):
+    def test_apagar_projeto(self):
+        def ver(rota):
+            return json.loads(self.pedir("GET", "/api/caderno/" + rota)[1])
+        for nome in ("Loja", "Loja 2"):
+            self.pedir("POST", "/api/caderno/projetos", {"nome": nome, "sobre": "Bolo"})
+            self.pedir("POST", "/api/caderno/guardar", {"projeto": nome.lower().replace(" ", "-"), "tipo": "decisao", "texto": f"Sinal de 50% da {nome}."})
+        # Uma construção andando, com uma IA que só para quando mandam.
+        def lenta(_, texto, resposta):
+            parou = threading.Event()
+            resposta.cancelar = parou.set
+            parou.wait(20)
+        with mock.patch("agent.ias.PorApi.perguntar", lenta):
+            obra = self.pedir("POST", "/api/caderno/obra-planejar", {"projeto": "loja", "texto": "Site", "quais": ["gemini", "deepseek"]})
+            self.assertEqual(obra[0], 200, obra)
+            (self.dados / "obras" / "loja" / "v1" / "arquivos" / "a.txt").write_text("oi")
+            self.assertEqual(self.pedir("POST", "/api/caderno/apagar-projeto", {"projeto": "loja"}), (200, '{"ok": true}'))
+        self.assertEqual([p["slug"] for p in ver("projetos")["projetos"]], ["loja-2"])
+        self.assertEqual(len(ver("notas?projeto=loja-2")["notas"]), 1)  # nome parecido não vai junto
+        self.assertEqual(ver("notas?projeto=loja")["notas"], [])
+        self.assertFalse((self.dados / "obras" / "loja").exists())
+        self.assertEqual([p.read_text() for p in (self.dados / "lixeira").rglob("a.txt")], ["oi"])
+        self.assertEqual(self.pedir("POST", "/api/caderno/apagar-projeto", {"projeto": "loja"})[0], 404)
+        self.assertEqual(self.pedir("POST", "/api/caderno/apagar-projeto", {"projeto": "../x"})[0], 404)
+        for _ in range(2):  # o mesmo nome pode voltar, e começa vazio
+            self.assertEqual(self.pedir("POST", "/api/caderno/projetos", {"nome": "Loja", "sobre": "Outra coisa"})[0], 200)
+            novo = next(p for p in ver("projetos")["projetos"] if p["slug"] == "loja")
+            self.assertEqual((novo["sobre"], novo["notas"]), ("Outra coisa", 0))
+            self.assertEqual((ver("notas?projeto=loja")["notas"], ver("conversas?projeto=loja")["conversas"], ver("obra?projeto=loja")["obra"]), ([], [], None))
+            self.assertEqual(self.pedir("POST", "/api/caderno/apagar-projeto", {"projeto": "loja"})[0], 200)
+
     def test_rotas(self):
         self.pedir("POST", "/api/caderno/projetos", {"nome": "Loja"})
         self.assertEqual(json.loads(self.pedir("GET", "/api/caderno/obra?projeto=loja")[1]), {"obra": None})

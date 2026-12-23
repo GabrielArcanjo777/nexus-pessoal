@@ -13,6 +13,7 @@ import secrets
 import tempfile
 import threading
 import urllib.parse
+from datetime import datetime
 from pathlib import Path
 
 from . import dashboard
@@ -80,6 +81,15 @@ def handler(storage, vault=None, **opcoes):
         slug = str(d.get("projeto") or "")
         if rota == "projetos":
             return caderno.criar_projeto(str(d.get("nome") or ""), str(d.get("sobre") or ""))
+        if rota == "apagar-projeto":
+            caderno._projeto(slug)
+            lixeira = storage.data_dir / "lixeira" / f"{slug}-{datetime.now():%Y%m%d-%H%M%S-%f}"
+            conversa = conversas(caderno)
+            for item in conversa.lista(slug):
+                conversa.apagar(slug, item["id"])
+            obras.tirar(slug, lixeira / "construcoes")
+            caderno.apagar_projeto(slug, lixeira)
+            return {"ok": True}
         if rota == "guardar":
             if d.get("conferir"):
                 parecidas = caderno.parecidas(slug, str(d.get("tipo")), str(d.get("texto") or ""))

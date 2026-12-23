@@ -17,6 +17,7 @@ import re
 import secrets
 import shutil
 import threading
+import time
 import unicodedata
 import zipfile
 from html.parser import HTMLParser
@@ -459,6 +460,26 @@ class Obras:
         for resposta in vivas:
             resposta.parar()
         return {"ok": True}
+
+    def tirar(self, slug: str, destino: Path, espera: float = 10) -> None:
+        """Para o que estiver andando e leva as construções do projeto para `destino`."""
+        pasta, fim = self._pasta(slug), time.monotonic() + espera
+        self.parar(slug)
+        while True:
+            with self.trava:
+                if self.andando.get(slug, {}).get("estado") not in ATIVA:
+                    if pasta.exists():
+                        destino.parent.mkdir(parents=True, exist_ok=True)
+                        try:
+                            os.replace(pasta, destino)
+                        except OSError as erro:
+                            raise Falha("Um arquivo deste projeto está aberto em outro programa. Feche e tente de novo.") from erro
+                    for guardado in (self.andando, self.vivas, self.parar_ja):
+                        guardado.pop(slug, None)
+                    return
+            if time.monotonic() > fim:
+                raise Ocupada("A construção ainda está parando. Tente de novo.")
+            time.sleep(0.05)
 
     def _comecar(self, slug: str, obra: dict[str, Any], fazer) -> None:
         self.andando[slug], self.vivas[slug], self.parar_ja[slug] = obra, {}, threading.Event()

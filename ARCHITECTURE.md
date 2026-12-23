@@ -29,7 +29,7 @@ contexto. Veja [`docs/AGENT_ORIENTED_PROJECT.md`](docs/AGENT_ORIENTED_PROJECT.md
   `_por_api()`, uma cor em `rede.js` e um nome na tela; um teste confere os três.
   `agent/obra.py` é o modo Construir: `ler_plano` garante uma dona por arquivo, `_repartir`
   entrega as partes para as IAs livres e `conferir_arquivos` confere sem executar. Tudo fica
-  em `obras/<slug>/vN/`, fora do banco. Conversa fica em `caderno/<slug>`, fora do
+  em `obras/<slug>/vN/`, fora do banco; projeto apagado leva essa pasta para `lixeira/`. Conversa fica em `caderno/<slug>`, fora do
   escopo do projeto, para não entrar na busca de anotações.
 - **`agent/context_core.py` — `ContextPort`.** Interface interna estável sobre
   projeto, AOP, recuperação, compilação, integridade e backup. Fachada fina que
