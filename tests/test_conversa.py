@@ -138,13 +138,19 @@ class ConversaTest(ComProgramas):
         slug, notas = self.loja()
         visto = self.falar(slug, "claude", "Como cobrar o cliente?")
         self.assertEqual([(m["quem"], m["texto"]) for m in visto["mensagens"]], [("eu", "Como cobrar o cliente?"), ("claude", "Vamos usar Pix ✅")])
-        self.assertEqual(visto["mensagens"][0]["notas"], [notas[0]["id"]])
+        self.assertEqual(set(visto["mensagens"][0]["notas"]), {notas[0]["id"], notas[1]["id"]})
         visto = self.falar(slug, "chatgpt", conversa_id=visto["id"], conferir=True)
         self.assertEqual([m["quem"] for m in visto["mensagens"]], ["eu", "claude", "eu", "chatgpt"])
         texto = self.recebeu("codex")["texto"]
         for parte in ("50% de sinal", "### Eu\nComo cobrar o cliente?", "### Claude\nVamos usar Pix ✅", conversa.CONFERIR):
             self.assertIn(parte, texto)
         self.assertNotIn("rosa", texto)
+
+    def test_claude_e_chatgpt_em_conjunto(self):
+        slug, _ = self.loja()
+        ultima = self.falar(slug, "juntas", "Como cobrar o cliente?", quais=["claude", "chatgpt"], junta="chatgpt")["mensagens"][-1]
+        self.assertEqual((ultima["quem"], ultima["junta"], [p["erro"] for p in ultima["partes"]]), ("juntas", "chatgpt", ["", ""]))
+        self.assertRegex(self.recebeu("codex")["texto"], r"IA-\d\n<resposta-\w+>\nVamos usar Pix ✅")
 
     def test_pergunta_curta_usa_o_assunto_da_anterior(self):
         slug, notas = self.loja()
@@ -197,7 +203,7 @@ class ConversaTest(ComProgramas):
 
     def test_pedidos_invalidos(self):
         slug, _ = self.loja()
-        for ia, dados in (("gemini", {"texto": "oi"}), ("claude", {"texto": " "}), ("claude", {"conferir": True}), ("claude", {"repetir": True})):
+        for ia, dados in (("inventada", {"texto": "oi"}), ("claude", {"texto": " "}), ("claude", {"conferir": True}), ("claude", {"repetir": True})):
             with self.assertRaises(ValueError):
                 self.conversas.enviar(slug, ia, **dados)
         self.assertEqual(self.conversas.lista(slug), [])
@@ -209,7 +215,7 @@ class RotasConversaTest(Servidor):
         with mock.patch.object(conexoes, "_pastas", lambda: str(vazia)):
             self.pedir("POST", "/api/caderno/projetos", {"nome": "Loja"})
             ias = json.loads(self.pedir("GET", "/api/caderno/ias")[1])["ias"]
-            self.assertEqual([(i["chave"], i["estado"]) for i in ias], [("claude", "instalar"), ("chatgpt", "instalar")])
+            self.assertEqual([(i["chave"], i["estado"]) for i in ias if i["ligada"]], [("claude", "instalar"), ("chatgpt", "instalar"), ("openrouter", "chave")])
             self.assertEqual(self.pedir("POST", "/api/caderno/entrar", {"ia": "claude"})[0], 409)
             self.assertEqual(self.pedir("POST", "/api/caderno/entrar", {"ia": "rm"})[0], 400)
             self.assertEqual(self.pedir("POST", "/api/caderno/entrar", {"ia": "claude"}, Origin="http://site.mau")[0], 403)

@@ -47,18 +47,35 @@ class ContextoTest(Base):
         projeto = self.caderno.criar_projeto("Loja da Ana")
         self.assertEqual((projeto["nome"], projeto["notas"], projeto["abertas"]), ("Loja da Ana", 0, 0))
 
-    def test_leva_so_o_assunto_e_entende_sinonimo(self):
+    def test_leva_o_assunto_primeiro_e_as_decisoes_sempre(self):
         slug, notas = self.loja()
         contexto = self.caderno.montar(slug, "como cobrar o cliente")
-        self.assertEqual([n["id"] for n in contexto["escolhidas"]], [notas[0]["id"]])
+        self.assertEqual([(n["id"], n["motivo"]) for n in contexto["escolhidas"]],
+                         [(notas[0]["id"], "decisão sobre o assunto"), (notas[1]["id"], "decisão do projeto")])
         self.assertIn("50% de sinal", contexto["texto"])
         self.assertNotIn("rosa", contexto["texto"])
         self.assertLess(contexto["tokens"], contexto["tokens_tudo"])
 
     def test_a_escolha_da_pessoa_vale_mais_que_a_busca(self):
         slug, notas = self.loja()
-        contexto = self.caderno.montar(slug, "como cobrar o cliente", com=[notas[4]["id"]], sem=[notas[0]["id"]])
+        contexto = self.caderno.montar(slug, "como cobrar o cliente", com=[notas[4]["id"]], sem=[notas[0]["id"], notas[1]["id"]])
         self.assertEqual([n["id"] for n in contexto["escolhidas"]], [notas[4]["id"]])
+
+    def test_entende_verbo_conjugado(self):
+        slug = self.caderno.criar_projeto("Loja")["slug"]
+        sinal = self.caderno.guardar(slug, "informacao", "Sinal de 50%, no Pix.")["id"]
+        foto = self.caderno.guardar(slug, "tarefa", "Pôr foto dos bolos no cardápio.")["id"]
+        for pedido, certa in (("Como eu cobro a encomenda?", sinal), ("O cliente pagou, e agora?", sinal), ("Escreve a cobrança", sinal), ("Tirei as fotos", foto)):
+            self.assertEqual([n["id"] for n in self.caderno.montar(slug, pedido)["escolhidas"]], [certa], pedido)
+
+    def test_muitas_decisoes_tem_teto_e_as_do_assunto_vem_antes(self):
+        slug = self.caderno.criar_projeto("Grande")["slug"]
+        sinal = self.caderno.guardar(slug, "decisao", "Sinal de 50%, no Pix.")["id"]
+        for i in range(60):
+            self.caderno.guardar(slug, "decisao", f"Regra interna {i} sobre o {chr(97 + i % 26) * 5} {'z' * 80}.")
+        contexto = self.caderno.montar(slug, "Como eu cobro?", limite=3000)
+        self.assertEqual(contexto["escolhidas"][0]["id"], sinal)
+        self.assertLess(contexto["tokens"], 1200)
 
     def test_sem_nada_do_assunto_leva_as_decisoes(self):
         slug, notas = self.loja()

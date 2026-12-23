@@ -1,6 +1,6 @@
 # NEXUS Pessoal
 
-**Uma memória só para o Claude e o ChatGPT.** Você guarda as decisões do projeto uma vez;
+**Uma memória só para todas as suas IAs.** Claude, ChatGPT, Gemini, DeepSeek, Qwen, Grok e outras. Você guarda as decisões do projeto uma vez;
 o NEXUS manda junto só as que importam para cada pergunta, e a conversa continua mesmo
 quando você troca de IA. Os dados ficam no seu computador.
 
@@ -26,7 +26,8 @@ agentes de IA: [`docs/AGENT_ORIENTED_PROJECT.md`](docs/AGENT_ORIENTED_PROJECT.md
 O aplicativo abre no **caderno**, a tela simples:
 
 1. Crie um projeto e guarde decisões, tarefas, problemas e informações.
-2. Escolha Claude ou ChatGPT e pergunte. O NEXUS manda junto só as anotações do assunto.
+2. Escolha a IA e pergunte. O NEXUS manda junto as decisões do projeto e
+   as anotações do assunto. Dá para pôr e tirar com um clique.
 3. Troque de IA quando quiser: a conversa é a mesma, e uma confere a resposta da outra.
 4. **Guardar o que vale** separa as decisões e tarefas da resposta e avisa quando uma
    decisão nova troca uma antiga.
@@ -37,20 +38,56 @@ anotação. Clicar põe ou tira da próxima pergunta, e clicar na IA escolhe que
 **Trazer conversas** abre o ZIP exportado do ChatGPT ou do Claude e faz a mesma
 separação em conversas antigas.
 
-### Ligar o Claude e o ChatGPT
+### Ligar as IAs
 
-O NEXUS usa o programa oficial de cada um, com o seu plano e sem chave de API:
+**Escolher IAs** define quais aparecem. Começa com Claude e ChatGPT.
 
-| IA | Programa | Plano |
+| IA | Como liga | Custo |
 |---|---|---|
-| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | pago |
-| ChatGPT | [Codex](https://developers.openai.com/codex/quickstart?setup=cli) | qualquer um, com o limite de cada plano |
+| Claude | programa oficial, [Claude Code](https://code.claude.com/docs/en/setup) | seu plano pago |
+| ChatGPT | programa oficial, [Codex](https://developers.openai.com/codex/quickstart?setup=cli) | qualquer plano, com o limite de cada um |
+| Gemini | [chave do Google AI Studio](https://aistudio.google.com/apikey) | tem cota grátis |
+| DeepSeek | [chave da DeepSeek](https://platform.deepseek.com/api_keys) | por uso |
+| Qwen | [chave da Alibaba Cloud](https://modelstudio.console.alibabacloud.com/) | por uso |
+| Grok | [chave da xAI](https://console.x.ai/) | por uso |
+| OpenRouter | botão **Entrar**, sem copiar chave | grátis nos modelos `free`, com limite por dia |
+| Ollama | [programa](https://ollama.com/download) que roda Qwen, DeepSeek e outros no seu computador | grátis, sem chave |
 
-A tela mostra o comando para instalar e o botão para entrar. O login acontece no site
-oficial; o NEXUS não vê nem guarda senha ou token. As perguntas rodam numa pasta
-vazia, com as ferramentas que mexem no computador desligadas.
+**Jeito mais fácil de começar:** entrar no OpenRouter. Um login só já liga Gemini, DeepSeek,
+Qwen e Grok, começando pelos modelos grátis quando existem. Se depois você colar a chave de
+uma delas, a chave própria passa na frente.
 
-**Outra IA** monta o texto para você copiar e colar em qualquer lugar.
+**Com programa oficial**, o login acontece no site da empresa; o NEXUS não vê nem guarda
+senha ou token. As perguntas rodam numa pasta vazia, com as ferramentas que mexem no
+computador desligadas.
+
+**Com chave**, o NEXUS confere a chave com a empresa e guarda cifrada, fora do banco: no
+Windows pela proteção da sua conta (DPAPI), nos outros sistemas num cofre local. Ela não
+volta para a tela, e dá para apagar em **Trocar chave**.
+
+**Em conjunto** põe de 2 a 4 IAs na mesma pergunta:
+
+- todas recebem o mesmo contexto e nenhuma vê a resposta da outra;
+- a que você escolher junta tudo numa resposta só, sem saber qual das respostas é a dela;
+- nenhuma decisão do projeto muda na junção: quem propôs mudar aparece em "Onde discordaram";
+- se uma falhar ou travar, as outras seguem, e só a resposta juntada entra na conversa.
+
+Cada pergunta conta no limite de todas.
+
+**Construir** põe de 2 a 4 IAs para fazer um projeto só, cada uma com a sua parte:
+
+1. Uma planeja: divide o pedido em partes e escreve o que precisa ser igual em todas. Nada
+   começa antes de você aprovar.
+2. Todas constroem ao mesmo tempo. **Cada arquivo tem uma dona só**, e o NEXUS recusa o que
+   uma IA mandar fora dos arquivos dela. Se uma cair, outra assume a parte.
+3. O NEXUS confere se encaixou (código que não abre, ligação para arquivo que não existe) e
+   uma IA revisa. O que não encaixa volta para conserto uma vez; o que sobrar aparece na tela.
+
+Dá para parar e continuar sem refazer o que está pronto, pedir mudanças, abrir a pasta ou
+baixar o ZIP. Cada construção é uma versão nova, e a anterior fica guardada. O NEXUS só
+grava os arquivos: nada do que as IAs escrevem é executado.
+
+**Copiar e colar** monta o texto para usar em qualquer outra IA.
 
 O painel com planejador, integrações e gateway continua em **Painel completo**, com
 os mesmos projetos. Com `NEXUS_DESKTOP_AUTH=1` só o painel completo abre.
@@ -132,7 +169,9 @@ No primeiro uso, o aplicativo cria a pasta `~/.nexus-pessoal/` (ou o caminho em
 `NEXUS_HOME`), acessível só pela sua conta, com o banco local e os eventos.
 
 **O que sai da máquina:** quando você pergunta, vão para a IA escolhida a pergunta, as
-anotações acesas na rede e a conversa até ali. Mais nada, e só quando você pergunta.
+anotações acesas na rede e a conversa até ali. Mais nada, e só quando você pergunta. Com o
+Ollama, nem isso sai. DeepSeek responde de servidores na China, e a cota grátis do Gemini
+deixa o Google usar o que você manda para melhorar os produtos dele.
 
 Ao atualizar o aplicativo, uma migração de banco só roda
 depois de um backup verificado em `~/.nexus-pessoal/.ai-agent/backups/`.

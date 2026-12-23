@@ -10,6 +10,7 @@ Usa o mesmo banco e a mesma busca do painel completo. Aqui ficam as regras:
 from __future__ import annotations
 
 import json
+import os
 import re
 import zipfile
 from collections.abc import Iterator
@@ -17,7 +18,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from .aop import project_registry
+from .aop import project_contract_path, project_registry
 from .governance import Redactor
 from .importers.base import iso
 from .importers.pipeline import ImportPipeline
@@ -40,6 +41,8 @@ MAX_COLADO = 200_000
 MAX_ABERTO = 1 << 30  # conversas já descompactadas; texto comprime umas 10 vezes, bomba comprime mil
 #: Abaixo disto a anotação não fala do assunto do pedido.
 RELEVANTE = 0.16
+#: Tokens para decisões que a busca não ligou ao pedido.
+DECISOES_EXTRAS = 600
 #: Duas anotações iguais na prática: só uma entra no contexto.
 REPETIDA = 0.88
 #: Mesmo assunto: vale perguntar se a nova troca a antiga.
@@ -47,12 +50,12 @@ MESMO_ASSUNTO = 0.42
 
 #: Palavras do dia a dia que apontam para o mesmo assunto. Completa o vocabulário da busca, que é técnico.
 ASSUNTOS = [set(grupo.split()) for grupo in (
-    "cobrar cobranca pagar pagamento pix cartao boleto preco valor sinal dinheiro receber fatura desconto",
-    "cliente clientes comprador usuario usuarios pessoa publico contato",
+    "cobrar cobranca pagar pagamento pix cartao boleto fiado parcela preco valor sinal dinheiro receber fatura desconto",
+    "cliente comprador usuario pessoa contato",
     "avisar aviso notificar notificacao alerta mensagem whatsapp email lembrete",
-    "pedido pedidos encomenda encomendas compra venda vender carrinho",
-    "prazo data dia dias hora horario agenda entrega antecedencia domingo sabado feriado",
-    "cor cores visual design tela layout fonte logo marca imagem foto",
+    "pedido encomenda compra venda vender carrinho",
+    "prazo data dia hora horario agenda entrega antecedencia tempo amanha hoje ontem semana domingo sabado feriado",
+    "cor visual design desenho tela layout fonte logo marca imagem foto",
     "hospedar hospedagem hospedado servidor publicar deploy dominio vercel netlify aws azure github",
     "login senha conta entrar acesso cadastro cadastrar",
     "estudar estudo prova curso certificado materia aula revisar",
@@ -60,6 +63,25 @@ ASSUNTOS = [set(grupo.split()) for grupo in (
 )]
 
 
+#: Palavras de pergunta, que não dizem o assunto.
+_VAZIAS = set("eu me meu minha nos vou vai ir dar da pode poder posso quero querer preciso fazer faco faz fiz uso usar usa ficar ficou fica agora aqui ai "
+              "quanto quanta quantos porque deixa deixar coisa jeito algum alguma ainda entao antes depois novo nova bem so melhor".split())
+_FINAIS = re.compile(r"(amentos?|imentos?|ancas?|encias?|acoes|acao|icoes|icao|ando|endo|indo|aram|eram|iram|aria|eria|iria|adas?|ados?|idas?|idos?|amos|emos|imos"
+                     r"|ar|er|ir|am|em|ou|ei|eu|iu|es|as|os|is|a|e|i|o|s)$")
+
+
+@lru_cache(maxsize=8192)
+def _radical(palavra: str) -> str:
+    """Cobro, cobrar e cobrança viram a mesma coisa. Só corta quando sobra o bastante para dizer algo."""
+    curto = _FINAIS.sub("", palavra)
+    return curto if len(curto) >= 3 else palavra
+
+
+def _radicais(texto: str) -> set[str]:
+    return {_radical(p) for p in tokens(texto) if p not in _VAZIAS}
+
+
+_ASSUNTOS = [{_radical(p) for p in grupo} for grupo in ASSUNTOS]
 _VETOR = LocalSemanticEmbedding()
 
 
@@ -73,8 +95,10 @@ def _vetor(texto: str):
     return _VETOR.embed(texto)
 
 
-def _do_dia_a_dia(palavras: set[str]) -> set[str]:
-    return {p for grupo in ASSUNTOS if grupo & palavras for p in grupo} - palavras
+def _do_dia_a_dia(pedido: str) -> set[str]:
+    """Os radicais do pedido e os dos assuntos em que ele toca."""
+    ditos = _radicais(pedido)
+    return ditos.union(*(grupo for grupo in _ASSUNTOS if grupo & ditos))
 
 
 def tokens_de(texto: str) -> int:
@@ -108,6 +132,23 @@ class Caderno:
     def criar_projeto(self, nome: str, sobre: str = "") -> dict[str, Any]:
         criado = MemoryService(self.storage).create_project(nome, sobre)
         return next(p for p in self.projetos() if p["slug"] == criado["slug"])
+
+    def apagar_projeto(self, slug: str, lixeira: Path) -> None:
+        """Sai da tela e um projeto novo com o mesmo nome começa vazio. O contrato vai para `lixeira`."""
+        self._projeto(slug)
+        contrato = project_contract_path(MemoryService(self.storage).managed_vault, slug)
+        daqui = contrato.is_file()
+        if daqui:
+            lixeira.mkdir(parents=True, exist_ok=True)
+            os.replace(contrato.parent, lixeira / "contrato")
+        for entidade in self.storage.list(scope_prefix=project_scope(slug)):
+            fim = "orphaned" if self._interno(entidade) else "deleted"
+            if entidade.status != fim:
+                self.estado.update(entidade.id, status=fim)
+        # Contrato no cofre da própria pessoa não é nosso para mover: o projeto fica só arquivado.
+        for projeto in project_registry(self.storage):
+            if projeto["slug"] == slug and projeto.get("id"):
+                self.estado.update(projeto["id"], status="orphaned" if daqui else "archived")
 
     def _projeto(self, slug: str) -> dict[str, Any]:
         for projeto in self.projetos():
@@ -224,11 +265,11 @@ class Caderno:
         achados = {h.entity.id: h.score for h in self.busca.search(
             pedido, project=slug, include_global=False, kinds=set(_DO_BANCO), limit=1000, min_score=0.0)}
 
-        vizinhas = _do_dia_a_dia(set(tokens(pedido)))
+        vizinhas = _do_dia_a_dia(pedido)
         candidatas = []
         for nota in notas:
             relevancia = achados.get(nota["id"], 0.0)
-            if relevancia < RELEVANTE and vizinhas & set(tokens(nota["texto"])):
+            if relevancia < RELEVANTE and vizinhas & _radicais(nota["texto"]):
                 relevancia = RELEVANTE
             if nota["id"] in com:
                 valor, motivo = 9.0, "você escolheu"
@@ -243,9 +284,12 @@ class Caderno:
             else:
                 continue
             candidatas.append((valor, motivo, nota))
-        if not candidatas:
-            # Melhor levar o que já foi decidido do que mandar a pergunta sem contexto nenhum.
-            candidatas = [(1.0, "decisão do projeto", n) for n in notas if n["tipo"] == "decisao" and not n["feita"]]
+        # A busca é por palavra e erra. Uma decisão esquecida faz a IA contrariar o que já foi combinado sem
+        # ninguém perceber, então as que ela não achou vão também, das mais novas para as mais velhas.
+        achadas, espaco = {c[2]["id"] for c in candidatas}, DECISOES_EXTRAS
+        for ordem, nota in enumerate(sorted((n for n in notas if n["tipo"] == "decisao" and not n["feita"]), key=lambda n: (n["data"], n["id"]), reverse=True)):
+            if nota["id"] not in achadas and (espaco := espaco - tokens_de(nota["texto"])) >= 0:
+                candidatas.append((-1.0 - ordem, "decisão do projeto", nota))
         candidatas.sort(key=lambda c: (-c[0], c[2]["id"]))
 
         escolhidas: list[dict[str, Any]] = []
