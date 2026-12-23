@@ -354,7 +354,7 @@ class RotasConstruirTest(Servidor):
         self.assertEqual(self.pedir("POST", "/api/caderno/obra-previa", {"projeto": "loja"})[0], 404)
         pasta = self.dados / "obras" / "loja" / "v1"
         (pasta / "arquivos" / "js").mkdir(parents=True)
-        (pasta / "arquivos" / "index.html").write_text("<!doctype html>\n<html><head><title>Pão</title></head></html>", encoding="utf-8")
+        (pasta / "arquivos" / "index.html").write_text("<!doctype html>\n<html><head><title>Pão</title></head></html>", encoding="utf-8", newline="\n")
         (pasta / "arquivos" / "js" / "a.js").write_text("const a = 1;")
         (pasta / "obra.json").write_text(json.dumps({"versao": 1, "estado": "pronta", "partes": [], "contexto": "segredo", "resumo": "", "pedido": "x", "problemas": [], "fora": {}, "erro": ""}))
         self.assertEqual(json.loads(self.pedir("GET", "/api/caderno/obra?projeto=loja")[1])["obra"]["pagina"], "index.html")
