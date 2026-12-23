@@ -34,6 +34,9 @@ O aplicativo abre no **caderno**, a tela simples:
 4. **Guardar o que vale** separa as decisões e tarefas da resposta e avisa quando uma
    decisão nova troca uma antiga.
 
+A aba **Rede** mostra o projeto como uma rede neural: cada ponto da entrada é uma
+anotação. Clicar põe ou tira da próxima pergunta, e clicar na IA escolhe quem responde.
+
 **Trazer conversas** abre o ZIP exportado do ChatGPT ou do Claude e faz a mesma
 separação em conversas antigas.
 

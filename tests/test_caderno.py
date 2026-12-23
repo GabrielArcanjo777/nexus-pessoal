@@ -244,6 +244,13 @@ class RotasTest(Servidor):
             self.assertEqual(codigo, status, caminho)
             self.assertTrue(json.loads(texto)["error"])
 
+    def test_tela_carrega_a_rede(self):
+        self.assertIn('src="/assets/rede.js"', self.pedir("GET", "/")[1])
+        status, codigo = self.pedir("GET", "/assets/rede.js")
+        self.assertEqual(status, 200)
+        self.assertIn("window.Rede", codigo)
+        self.assertEqual(self.pedir("GET", "/assets/rede.js", Host="site.mau")[0], 403)
+
     def test_painel_completo_continua(self):
         status, pagina = self.pedir("GET", "/painel")
         self.assertEqual(status, 200)

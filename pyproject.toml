@@ -38,7 +38,7 @@ include = ["agent", "agent.*"]
 
 [tool.setuptools.package-data]
 agent = ["graph_template.html"]
-"agent.static" = ["*.jpg", "*.html"]
+"agent.static" = ["*.jpg", "*.html", "*.js"]
 "agent.static.fonts" = ["*.woff2"]
 
 [tool.ruff]
