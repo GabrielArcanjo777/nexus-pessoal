@@ -1,0 +1,439 @@
+"""O NEXUS do dia a dia: anotações por projeto e o contexto pronto para colar em qualquer IA.
+
+Usa o mesmo banco e a mesma busca do painel completo. Aqui ficam as regras:
+
+- `montar` escolhe quais anotações respondem a um pedido, dentro de um limite;
+- `parecidas` acha a decisão antiga que a nova repete ou troca;
+- `extrair` separa, de uma resposta colada, o que é decisão, tarefa, problema ou informação;
+- `ler_conversas` abre a exportação do ChatGPT e do Claude.
+"""
+from __future__ import annotations
+
+import json
+import re
+import zipfile
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from .aop import project_registry
+from .governance import Redactor
+from .importers.base import iso
+from .importers.pipeline import ImportPipeline
+from .memory import MemoryService
+from .models import Entity
+from .retrieval import HybridRetriever, LocalSemanticEmbedding, fold, project_scope, tokens
+from .state import StateEngine
+from .storage import Storage
+
+#: tipo na tela -> tipo no banco. Requisito, preferência e estado vêm do painel completo.
+TIPOS = {"decisao": "decision", "tarefa": "task", "problema": "bug", "informacao": "fact"}
+_DO_BANCO = {"decision": "decisao", "task": "tarefa", "bug": "problema", "fact": "informacao",
+             "requirement": "decisao", "preference": "informacao", "state": "informacao"}
+FECHADAS = {"completed", "resolved"}
+OCULTAS = {"deleted", "orphaned", "rejected", "superseded", "outdated"}
+TITULOS = {"decisao": "Já decidido", "problema": "Problemas em aberto", "tarefa": "A fazer",
+           "informacao": "O que você precisa saber", "feito": "Já feito"}
+MAX_TEXTO = 8000
+MAX_COLADO = 200_000
+#: Abaixo disto a anotação não fala do assunto do pedido.
+RELEVANTE = 0.16
+#: Duas anotações iguais na prática: só uma entra no contexto.
+REPETIDA = 0.88
+#: Mesmo assunto: vale perguntar se a nova troca a antiga.
+MESMO_ASSUNTO = 0.42
+
+#: Palavras do dia a dia que apontam para o mesmo assunto. Completa o vocabulário da busca, que é técnico.
+ASSUNTOS = [set(grupo.split()) for grupo in (
+    "cobrar cobranca pagar pagamento pix cartao boleto preco valor sinal dinheiro receber fatura desconto",
+    "cliente clientes comprador usuario usuarios pessoa publico contato",
+    "avisar aviso notificar notificacao alerta mensagem whatsapp email lembrete",
+    "pedido pedidos encomenda encomendas compra venda vender carrinho",
+    "prazo data dia dias hora horario agenda entrega antecedencia domingo sabado feriado",
+    "cor cores visual design tela layout fonte logo marca imagem foto",
+    "hospedar hospedagem hospedado servidor publicar deploy dominio vercel netlify aws azure github",
+    "login senha conta entrar acesso cadastro cadastrar",
+    "estudar estudo prova curso certificado materia aula revisar",
+    "documento contrato papelada cartorio processo advogado",
+)]
+
+
+def _do_dia_a_dia(palavras: set[str]) -> set[str]:
+    return {p for grupo in ASSUNTOS if grupo & palavras for p in grupo} - palavras
+
+
+def tokens_de(texto: str) -> int:
+    """Estimativa: 4 letras por token."""
+    return max(1, len(texto) // 4)
+
+
+def _titulo(texto: str) -> str:
+    linha = texto.strip().splitlines()[0].strip()
+    return linha if len(linha) <= 120 else linha[:117].rstrip() + "..."
+
+
+class Caderno:
+    def __init__(self, storage: Storage):
+        # Telefone e e-mail fazem parte da anotação da pessoa; senha e chave continuam mascaradas.
+        storage.redactor = Redactor(mask_personal=False)
+        self.storage = storage
+        self.estado = StateEngine(storage)
+        self.busca = HybridRetriever(storage)
+        self.vetor = LocalSemanticEmbedding()
+
+    # ---------------------------------------------------------------- projetos
+    def projetos(self) -> list[dict[str, Any]]:
+        saida = []
+        for projeto in project_registry(self.storage):
+            notas = self.notas(projeto["slug"])
+            saida.append({"slug": projeto["slug"], "nome": projeto["name"].removeprefix("AOP — "),
+                          "sobre": projeto["description"], "notas": len(notas),
+                          "abertas": sum(n["tipo"] in {"tarefa", "problema"} and not n["feita"] for n in notas)})
+        return saida
+
+    def criar_projeto(self, nome: str, sobre: str = "") -> dict[str, Any]:
+        criado = MemoryService(self.storage).create_project(nome, sobre)
+        return next(p for p in self.projetos() if p["slug"] == criado["slug"])
+
+    def _projeto(self, slug: str) -> dict[str, Any]:
+        for projeto in self.projetos():
+            if projeto["slug"] == slug:
+                return projeto
+        raise KeyError("Projeto não encontrado.")
+
+    # --------------------------------------------------------------- anotações
+    def _entidades(self, slug: str) -> list[Entity]:
+        return [e for e in self.storage.list(scope_prefix=project_scope(slug))
+                if e.kind in _DO_BANCO and e.status not in OCULTAS and not self._interno(e)]
+
+    @staticmethod
+    def _interno(entidade: Entity) -> bool:
+        """Registro que o motor cria sozinho a partir do contrato AOP, não anotação da pessoa."""
+        return entidade.origin in {"aop", "obsidian"} or bool(entidade.metadata.get("aop_section"))
+
+    @staticmethod
+    def _nota(entidade: Entity) -> dict[str, Any]:
+        texto = entidade.body.strip() or entidade.title
+        return {"id": entidade.id, "tipo": _DO_BANCO[entidade.kind], "texto": texto,
+                "feita": entidade.status in FECHADAS, "data": entidade.created_at[:10],
+                "origem": entidade.metadata.get("veio_de", "")}
+
+    def notas(self, slug: str) -> list[dict[str, Any]]:
+        return [self._nota(e) for e in self._entidades(slug)]
+
+    def guardar(self, slug: str, tipo: str, texto: str, *, veio_de: str = "", troca: str | None = None) -> dict[str, Any]:
+        self._projeto(slug)
+        texto = str(texto or "").strip()
+        if tipo not in TIPOS:
+            raise ValueError("Tipo de anotação inválido.")
+        if not texto:
+            raise ValueError("Escreva alguma coisa antes de guardar.")
+        if len(texto) > MAX_TEXTO:
+            raise ValueError(f"A anotação passa de {MAX_TEXTO} letras. Divida em partes.")
+        antiga = self._da_pessoa(troca, slug) if troca else None
+        nova = self.estado.create(TIPOS[tipo], _titulo(texto), texto, scope=project_scope(slug),
+                                  relations=[antiga.id] if antiga else [],
+                                  metadata={"aop_project": slug, "reliability": "confirmed",
+                                            **({"veio_de": veio_de[:160]} if veio_de else {})})
+        if antiga:
+            self.estado.update(antiga.id, status="superseded", metadata={**antiga.metadata, "trocada_por": nova.id})
+        return self._nota(nova)
+
+    def _da_pessoa(self, nota_id: str, slug: str | None = None) -> Entity:
+        entidade = self.storage.get(str(nota_id))
+        if (entidade is None or entidade.kind not in _DO_BANCO or entidade.status in OCULTAS
+                or self._interno(entidade) or not entidade.scope.startswith("aop/")
+                or (slug and entidade.scope != project_scope(slug))):
+            raise KeyError("Anotação não encontrada.")
+        return entidade
+
+    def mudar(self, nota_id: str, *, texto: str | None = None, feita: bool | None = None, apagar: bool = False) -> dict[str, Any] | None:
+        entidade = self._da_pessoa(nota_id)
+        if apagar:
+            # Sai da tela; o histórico do banco guarda a versão anterior.
+            self.estado.update(entidade.id, status="deleted")
+            return None
+        mudancas: dict[str, Any] = {}
+        if texto is not None:
+            texto = str(texto).strip()
+            if not texto or len(texto) > MAX_TEXTO:
+                raise ValueError(f"A anotação precisa ter de 1 a {MAX_TEXTO} letras.")
+            mudancas |= {"title": _titulo(texto), "body": texto}
+        if feita is not None:
+            fim = "resolved" if entidade.kind == "bug" else "completed"
+            mudancas["status"] = fim if feita else "active"
+        return self._nota(self.estado.update(entidade.id, **mudancas)) if mudancas else self._nota(entidade)
+
+    def _semelhanca(self, um: str, outro: str) -> float:
+        """Mistura das duas medidas: palavras em comum e o vetor local (acento, plural, sinônimo)."""
+        a, b = {t[:6] for t in tokens(um)}, {t[:6] for t in tokens(outro)}
+        comuns = len(a & b) / min(len(a), len(b)) if a and b else 0.0
+        return 0.5 * comuns + 0.5 * max(0.0, self.vetor.similarity(self.vetor.embed(um), self.vetor.embed(outro)))
+
+    def parecidas(self, slug: str, tipo: str, texto: str) -> list[dict[str, Any]]:
+        """Decisões do mesmo assunto. `muda` avisa que o número ou o sim/não é diferente."""
+        if tipo != "decisao":
+            return []
+        achadas = []
+        # "Netlify em vez da Vercel": o nome que sai aponta a decisão antiga.
+        saiu = {fold(n) for n in re.findall(r"(?i)\b(?:em vez d[eoa]|no lugar d[eoa]|troc\w+ [oa]?)\s+([\w.-]{3,})", texto)}
+        for nota in self.notas(slug):
+            if nota["tipo"] != "decisao":
+                continue
+            valor = self._semelhanca(texto, nota["texto"])
+            if saiu & set(tokens(nota["texto"])):
+                achadas.append({**nota, "semelhanca": round(max(valor, MESMO_ASSUNTO), 2), "muda": True})
+            elif valor >= MESMO_ASSUNTO:
+                achadas.append({**nota, "semelhanca": round(valor, 2),
+                                "muda": ImportPipeline._contradicts(texto, nota["texto"])})
+        return sorted(achadas, key=lambda n: -n["semelhanca"])[:3]
+
+    # ----------------------------------------------------------------- contexto
+    def montar(self, slug: str, pedido: str, *, limite: int = 1500, com: list[str] | None = None,
+               sem: list[str] | None = None) -> dict[str, Any]:
+        """Escolhe as anotações do pedido e escreve o texto para colar na IA.
+
+        `com` e `sem` são as escolhas da pessoa e valem mais que a nota da busca.
+        """
+        projeto = self._projeto(slug)
+        pedido = str(pedido or "").strip()
+        if not pedido:
+            raise ValueError("Escreva o que você quer fazer.")
+        com, sem = set(com or []), set(sem or [])
+        notas = self.notas(slug)
+        achados = {h.entity.id: h.score for h in self.busca.search(
+            pedido, project=slug, include_global=False, kinds=set(_DO_BANCO), limit=1000, min_score=0.0)}
+
+        vizinhas = _do_dia_a_dia(set(tokens(pedido)))
+        candidatas = []
+        for nota in notas:
+            relevancia = achados.get(nota["id"], 0.0)
+            if relevancia < RELEVANTE and vizinhas & set(tokens(nota["texto"])):
+                relevancia = RELEVANTE
+            if nota["id"] in com:
+                valor, motivo = 9.0, "você escolheu"
+            elif relevancia >= RELEVANTE:
+                valor, motivo = relevancia, "fala do assunto"
+                if nota["feita"]:
+                    valor, motivo = valor * 0.5, "já feito, fala do assunto"
+                elif nota["tipo"] == "problema":
+                    valor, motivo = valor + 0.15, "problema aberto no assunto"
+                elif nota["tipo"] == "decisao":
+                    valor, motivo = valor + 0.10, "decisão sobre o assunto"
+            else:
+                continue
+            candidatas.append((valor, motivo, nota))
+        if not candidatas:
+            # Melhor levar o que já foi decidido do que mandar a pergunta sem contexto nenhum.
+            candidatas = [(1.0, "decisão do projeto", n) for n in notas if n["tipo"] == "decisao" and not n["feita"]]
+        candidatas.sort(key=lambda c: (-c[0], c[2]["id"]))
+
+        escolhidas: list[dict[str, Any]] = []
+        fora: list[dict[str, Any]] = []
+        for valor, motivo, nota in candidatas:
+            if nota["id"] in sem:
+                continue
+            manual = nota["id"] in com
+            if not manual and any(self._semelhanca(nota["texto"], outra["texto"]) >= REPETIDA for outra in escolhidas):
+                fora.append({"id": nota["id"], "motivo": "repete outra anotação"})
+                continue
+            texto = self._texto(projeto, pedido, [*escolhidas, nota])
+            if not manual and tokens_de(texto) > limite:
+                fora.append({"id": nota["id"], "motivo": "não coube no limite"})
+                continue
+            escolhidas.append({**nota, "motivo": motivo})
+
+        texto = self._texto(projeto, pedido, escolhidas)
+        tudo = self._texto(projeto, pedido, notas)
+        return {"texto": texto, "tokens": tokens_de(texto), "tokens_tudo": tokens_de(tudo),
+                "escolhidas": [{"id": n["id"], "motivo": n["motivo"]} for n in escolhidas], "fora": fora}
+
+    @staticmethod
+    def _texto(projeto: dict[str, Any], pedido: str, notas: list[dict[str, Any]]) -> str:
+        partes = [f"# {projeto['nome']}"]
+        if projeto["sobre"]:
+            partes.append(projeto["sobre"].strip())
+        grupos: dict[str, list[str]] = {}
+        for nota in notas:
+            grupo = "feito" if nota["feita"] else nota["tipo"]
+            grupos.setdefault(grupo, []).append("- " + nota["texto"].replace("\n", "\n  "))
+        for grupo in TITULOS:
+            if grupo in grupos:
+                partes.append(f"## {TITULOS[grupo]}\n" + "\n".join(grupos[grupo]))
+        if pedido:
+            partes.append("## O que eu quero agora\n" + pedido)
+            if "decisao" in grupos:
+                partes.append("Respeite o que já foi decidido. Se achar que uma decisão precisa mudar, diga qual e por quê.")
+        return "\n\n".join(partes) + "\n"
+
+    def resumo(self, slug: str) -> str:
+        """O projeto inteiro em Markdown: serve de cópia e de arquivo para agente de código (AGENTS.md)."""
+        return self._texto(self._projeto(slug), "", self.notas(slug))
+
+    # ---------------------------------------------------------- resposta colada
+    def sugerir(self, slug: str, colado: str, limite: int = 12) -> list[dict[str, Any]]:
+        """O que vale guardar de uma resposta. Só sugere: quem guarda é a pessoa."""
+        colado = str(colado or "")
+        if not colado.strip():
+            raise ValueError("Cole a resposta primeiro.")
+        if len(colado) > MAX_COLADO:
+            raise ValueError("O texto colado é grande demais. Cole só a última resposta.")
+        existentes = [n["texto"] for n in self.notas(slug)]
+        saida: list[dict[str, Any]] = []
+        for item in extrair(colado):
+            repetida = any(self._semelhanca(item["texto"], t) >= REPETIDA for t in [*existentes, *(s["texto"] for s in saida)])
+            if not repetida:
+                antiga = next((p for p in self.parecidas(slug, item["tipo"], item["texto"]) if p["muda"]), None)
+                saida.append({**item, "troca": {"id": antiga["id"], "texto": antiga["texto"]} if antiga else None})
+        saida.sort(key=lambda s: -s["certeza"])
+        return saida[:limite]
+
+
+# ------------------------------------------------------------------ ler uma resposta
+
+_SECOES = [
+    ("tarefa", r"\b(proxim\w* passos?|passo a passo|passos|a fazer|to ?do|tarefas?|next steps?|plano|checklist|pendencias?)\b"),
+    ("decisao", r"\b(decis\w+|definid\w+|escolhas?|recomendacao|conclusao|decisions?)\b"),
+    ("problema", r"\b(problemas?|riscos?|bugs?|erros?|atencao|cuidados?|limitac\w+|issues?|risks?)\b"),
+]
+_SINAIS = [
+    ("problema", 0.8, r"\b(erro|falha|falhou|quebr\w+|nao funcion\w+|travou|trava|bug|vulneravel|perde dados|estoura)\b"),
+    ("decisao", 0.85, r"\b(decidi\w*|ficou definido|ficou decidido|vamos (?:usar|com|manter)|optamos|optei|escolhemos|escolhi|fica (?:assim|com)|"
+                      r"em vez d[eoa]|(?:recomendo|sugiro|melhor) (?:usar|manter|ficar|trocar))\b"),
+    ("tarefa", 0.75, r"\b(falta\w*|precis\w+|pendente|ainda nao|temos que|tem que|voce deve|e preciso|proximo passo)\b"),
+    ("informacao", 0.5, r"(\b(custa|limite|prazo|vence|porta|versao|maximo|minimo|endereco|requer|exige|gratis|plano)\b.*\d|https?://)"),
+]
+_ACAO = re.compile(r"^(crie|criar|configure|configurar|adicione|adicionar|instale|instalar|teste|testar|rode|rodar|troque|trocar|"
+                   r"remova|remover|escreva|escrever|valide|validar|publique|publicar|corrija|corrigir|faca|fazer|defina|definir|"
+                   r"atualize|atualizar|implemente|implementar|envie|enviar|revise|revisar|separe|separar|monte|montar|cadastre|cadastrar|"
+                   r"abra|abrir|conecte|conectar|integre|integrar|migre|migrar|salve|salvar|compre|comprar|ligue|ligar|marque|marcar)\b")
+_ENFEITE = re.compile(r"^(claro|otim[oa]|perfeito|com certeza|espero|se quiser|quer que|posso|aqui esta|vamos la|boa pergunta|entendi|beleza)\b")
+
+
+def _limpa(linha: str) -> str:
+    linha = re.sub(r"^\s*(?:[-*•>]+|\d+[.)]|\[[ xX]\])\s*(?:\[[ xX]\]\s*)?", "", linha)
+    linha = re.sub(r"(\*\*|__|`)", "", linha)
+    linha = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1 (\2)", linha)
+    return linha.strip()
+
+
+def extrair(texto: str) -> list[dict[str, Any]]:
+    """Separa uma resposta em anotações. Título de seção pesa mais que a frase solta."""
+    saida: list[dict[str, Any]] = []
+    secao: str | None = None
+    codigo = False
+    for bruta in texto.replace("\r\n", "\n").split("\n"):
+        if bruta.strip().startswith("```"):
+            codigo = not codigo
+            continue
+        if codigo or not bruta.strip() or bruta.lstrip().startswith("|"):
+            continue
+        linha = _limpa(bruta)
+        titulo = re.match(r"^\s*#{1,6}\s+(.*)", bruta)
+        negrito = re.match(r"^\s*\*\*([^*]{3,60})\*\*:?\s*$", bruta)
+        rotulo = re.match(r"^\s*([^.!?]{3,60}):\s*$", bruta)
+        if titulo or negrito or rotulo:
+            nome = fold((titulo or negrito or rotulo).group(1))
+            secao = next((tipo for tipo, padrao in _SECOES if re.search(padrao, nome)), None)
+            continue
+        item = bool(re.match(r"^\s*(?:[-*•]|\d+[.)])\s+", bruta))
+        if not item and secao and len(linha) > 200:
+            secao = None
+        frases = [linha] if item else re.split(r"(?<=[.!])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])", linha)
+        for frase in frases:
+            frase = frase.strip()
+            base = fold(frase)
+            if not 12 <= len(frase) <= 400 or frase.endswith("?") or _ENFEITE.match(base):
+                continue
+            tipo, certeza = None, 0.0
+            for nome, peso, padrao in _SINAIS:
+                if re.search(padrao, base):
+                    tipo, certeza = nome, peso
+                    break
+            if item and _ACAO.match(base):
+                tipo, certeza = "tarefa", 0.85
+            if secao and item:
+                tipo, certeza = secao, 0.95
+            if tipo:
+                saida.append({"tipo": tipo, "texto": frase, "certeza": certeza})
+    return saida
+
+
+# -------------------------------------------------------- conversas exportadas
+
+def _json_do_arquivo(caminho: Path) -> Iterator[Any]:
+    if zipfile.is_zipfile(caminho):
+        with zipfile.ZipFile(caminho) as pacote:
+            nomes = sorted(n for n in pacote.namelist() if re.search(r"(^|/)conversations[^/]*\.json$", n))
+            if not nomes:
+                raise ValueError("Esse ZIP não tem as conversas. Use o arquivo que o ChatGPT ou o Claude manda por e-mail.")
+            for nome in nomes:
+                with pacote.open(nome) as fluxo:
+                    yield json.loads(fluxo.read().decode("utf-8", "replace"))
+        return
+    try:
+        yield json.loads(caminho.read_text(encoding="utf-8", errors="replace"))
+    except json.JSONDecodeError as erro:
+        raise ValueError("Não reconheci o arquivo. Use o ZIP da exportação do ChatGPT ou do Claude.") from erro
+
+
+def _mensagens_chatgpt(conversa: dict[str, Any]) -> list[tuple[str, str]]:
+    """Segue só o ramo final: mensagem editada deixa ramos mortos na árvore."""
+    nos = conversa.get("mapping") or {}
+    atual, caminho = conversa.get("current_node"), []
+    vistos: set[str] = set()
+    if atual in nos:
+        while atual in nos and atual not in vistos:
+            vistos.add(atual)
+            caminho.append(nos[atual])
+            atual = nos[atual].get("parent")
+        caminho.reverse()
+    else:
+        caminho = sorted((n for n in nos.values() if n.get("message")), key=lambda n: n["message"].get("create_time") or 0)
+    saida = []
+    for no in caminho:
+        mensagem = no.get("message") or {}
+        papel = (mensagem.get("author") or {}).get("role")
+        partes = (mensagem.get("content") or {}).get("parts") or []
+        texto = "\n".join(p for p in partes if isinstance(p, str)).strip()
+        if papel in {"user", "assistant"} and texto:
+            saida.append((papel, texto))
+    return saida
+
+
+def _mensagens_claude(conversa: dict[str, Any]) -> list[tuple[str, str]]:
+    saida = []
+    for mensagem in conversa.get("chat_messages") or []:
+        texto = mensagem.get("text") or "\n".join(
+            p.get("text") or "" for p in mensagem.get("content") or [] if isinstance(p, dict))
+        if texto.strip():
+            saida.append(("user" if mensagem.get("sender") == "human" else "assistant", texto.strip()))
+    return saida
+
+
+def ler_conversas(caminho: str | Path) -> list[dict[str, Any]]:
+    conversas = []
+    for dados in _json_do_arquivo(Path(caminho)):
+        for conversa in dados if isinstance(dados, list) else []:
+            if not isinstance(conversa, dict):
+                continue
+            if "mapping" in conversa:
+                de, titulo = "ChatGPT", conversa.get("title")
+                data, mensagens = conversa.get("update_time") or conversa.get("create_time"), _mensagens_chatgpt(conversa)
+            elif "chat_messages" in conversa:
+                de, titulo = "Claude", conversa.get("name")
+                data, mensagens = conversa.get("updated_at") or conversa.get("created_at"), _mensagens_claude(conversa)
+            else:
+                continue
+            if mensagens:
+                conversas.append({"titulo": titulo or "Sem título", "de": de, "data": (iso(data) or "")[:10], "mensagens": mensagens})
+    if not conversas:
+        raise ValueError("Não achei conversas nesse arquivo.")
+    conversas.sort(key=lambda c: c["data"], reverse=True)
+    return conversas
+
+
+def sugerir_da_conversa(caderno: Caderno, slug: str, conversa: dict[str, Any]) -> list[dict[str, Any]]:
+    """A conversa inteira vira um texto só; a última palavra vem por cima das anteriores."""
+    texto = "\n\n".join(m for _, m in reversed(conversa["mensagens"]))
+    return caderno.sugerir(slug, texto[:MAX_COLADO], limite=20)
