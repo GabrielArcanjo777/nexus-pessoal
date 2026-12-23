@@ -238,7 +238,7 @@ def fechar_tudo() -> None:
 def _linhas(processo: subprocess.Popen) -> Iterator[dict[str, Any]]:
     for linha in processo.stdout:
         try:
-            evento = json.loads(linha)
+            evento = json.loads(linha.decode("utf-8", "replace"))
         except json.JSONDecodeError:
             continue
         if isinstance(evento, dict):
@@ -256,22 +256,23 @@ def perguntar(conexao: Conexao, texto: str, resposta: Resposta) -> Resposta:
     with tempfile.TemporaryDirectory(prefix="nexus-", ignore_cleanup_errors=True) as vazia:
         try:
             processo = subprocess.Popen([caminho, *conexao.comando()], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", cwd=vazia, env=_ambiente(), **grupo)
+                                        stderr=subprocess.PIPE, cwd=vazia, env=_ambiente(), **grupo)
         except OSError as erro:
             raise Falha(f"Não consegui abrir o programa do {conexao.nome}.") from erro
         resposta.processo = processo
         _ABERTOS.add(processo)
         if resposta.parada:
             _matar(processo)
-        erros: list[str] = []
+        erros: list[bytes] = []
         leitor = threading.Thread(target=lambda: erros.extend(processo.stderr), daemon=True)
         leitor.start()
-        relogio = threading.Timer(TEMPO_MAXIMO, _matar, [processo])
+        estourou = threading.Event()
+        relogio = threading.Timer(TEMPO_MAXIMO, lambda: (estourou.set(), _matar(processo)))
         relogio.daemon = True
         relogio.start()
         try:
             try:
-                processo.stdin.write(texto)
+                processo.stdin.write(texto.encode("utf-8"))
                 processo.stdin.close()
             except OSError:
                 pass  # fechou antes de ler: o motivo está na saída
@@ -280,7 +281,6 @@ def perguntar(conexao: Conexao, texto: str, resposta: Resposta) -> Resposta:
             processo.wait()
             leitor.join(5)
         finally:
-            estourou = not relogio.is_alive()
             relogio.cancel()
             if processo.poll() is None:
                 _matar(processo)
@@ -289,8 +289,8 @@ def perguntar(conexao: Conexao, texto: str, resposta: Resposta) -> Resposta:
             _ABERTOS.discard(processo)
     if resposta.parada:
         return resposta
-    if estourou:
+    if estourou.is_set():
         raise Falha(f"O {conexao.nome} passou de {TEMPO_MAXIMO // 60} minutos sem terminar. Tente uma pergunta menor.")
     if not resposta.completa or not resposta.texto.strip():
-        raise Falha(conexao.explicar(resposta.erro or resposta.aviso or "".join(erros[-8:])))
+        raise Falha(conexao.explicar(resposta.erro or resposta.aviso or b"".join(erros[-8:]).decode("utf-8", "replace")))
     return resposta
