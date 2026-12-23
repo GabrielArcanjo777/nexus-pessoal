@@ -93,6 +93,21 @@ Vale a pena? Em 5 sites pequenos, não: uma IA sozinha acertou o mesmo (40 de 40
 checagens), em 97 s contra 163 s e por um terço do custo. Os números e os limites da
 medida estão em [docs/PROVA.md](docs/PROVA.md).
 
+### Skills
+
+O botão **Skills** abre 51 guias prontos em 9 áreas: programação, arquitetura, nuvem, redes,
+automação, cyber e conformidade, aprendizado, tela e texto, planejar e entregar. São de quem
+faz a ferramenta ou de devs conhecidos: AWS, HashiCorp, Grafana, GitHub, Vercel, Supabase,
+Sentry, OpenAI, Anthropic, Superpowers, Matt Pocock e outros. Dois são daqui: LGPD no código
+e Prova e certificação.
+
+A escolha é por projeto, até 4 de cada vez, e vale em todas as IAs, no Em conjunto, no
+Construir e no copiar e colar. O guia vai como texto junto do pedido: não roda nada.
+
+Dá para ler cada guia no app, com o link do original, a versão e a licença. Toda segunda, o
+`skills.yml` compara com os originais e abre um PR quando algum muda. Nada entra sem ser lido.
+Para mexer na lista: `scripts/trazer_skills.py`.
+
 **Copiar e colar** monta o texto para usar em qualquer outra IA.
 
 O painel com planejador, integrações e gateway continua em **Painel completo**, com
