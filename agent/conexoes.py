@@ -12,13 +12,14 @@ from __future__ import annotations
 import atexit
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,11 @@ _CHAVES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "C
 
 class Falha(RuntimeError):
     """Erro que a pessoa entende e consegue resolver."""
+
+
+def so_o_motivo(erro: str) -> str:
+    """Sem os conselhos que só valem para a conversa com uma IA. Quando são várias, eles se repetem."""
+    return re.sub(r" (Continue a mesma conversa|Espere um pouco ou continue|Confira se copiou inteira)[^.]*\.", "", erro)
 
 
 def _ambiente() -> dict[str, str]:
@@ -57,6 +63,15 @@ def _pastas() -> str:
         if roaming:
             extras.append(Path(roaming) / "npm")
     return os.pathsep.join([os.environ.get("PATH", ""), *map(str, extras)])
+
+
+def abrir_fora(alvo: str) -> None:
+    """Abre um endereço no navegador ou uma pasta no gerenciador de arquivos, com as bibliotecas do sistema."""
+    if os.name == "nt":
+        os.startfile(alvo)  # noqa: S606
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", alvo], env=_ambiente(), stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 #: No Windows, cada programa de texto abriria uma janela preta por cima do NEXUS.
@@ -107,6 +122,9 @@ class Conexao:
             subprocess.Popen(comando, env=_ambiente(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
 
+    def perguntar(self, texto: str, resposta: "Resposta") -> "Resposta":
+        return perguntar(self, texto, resposta)
+
     def comando(self) -> list[str]:
         raise NotImplementedError
 
@@ -119,7 +137,7 @@ class Conexao:
         if any(p in baixo for p in ("not logged in", "/login", "unauthorized", "401", "no_credential", "login`", "sign in again")):
             return f"Sua conta do {self.nome} saiu. Entre de novo."
         if any(p in baixo for p in ("usage limit", "rate limit", "rate_limit", "429", "hit your limit", "limit reached", "quota")):
-            return f"O limite do seu plano do {self.nome} acabou por agora. Continue a mesma conversa com a outra IA."
+            return f"O limite do seu plano do {self.nome} acabou por agora. Continue a mesma conversa com outra IA."
         if any(p in baixo for p in ("overloaded", "529", "503", "connection", "network", "timed out", "stream disconnected", "enotfound")):
             return f"Não consegui falar com o {self.nome}. Confira a internet e tente de novo."
         resumo = " ".join(erro.split())[:240]
@@ -165,7 +183,7 @@ class ChatGPT(Conexao):
     entrar_com = ("login",)
     instalar = {"nt": "irm https://chatgpt.com/codex/install.ps1 | iex", "posix": "curl -fsSL https://chatgpt.com/codex/install.sh | sh"}
     pagina = "https://developers.openai.com/codex/quickstart?setup=cli"
-    precisa = "Usa o Codex, o programa oficial do ChatGPT. Funciona até no plano grátis, com limite menor."
+    precisa = "Usa o Codex, programa oficial. Funciona até no plano grátis, com limite menor."
 
     def conta(self) -> str | None:
         resultado = self._rodar("login", "status")
@@ -206,9 +224,16 @@ class Resposta:
     fim: bool = False
     inicio: float = field(default_factory=time.monotonic)
     processo: subprocess.Popen | None = None
+    cancelar: Callable[[], None] | None = None
+    #: Quando várias IAs trabalham juntas: a resposta de cada uma, e quem está juntando.
+    partes: list["Resposta"] = field(default_factory=list)
+    junta: str = ""
+    apressada: bool = False
 
     def parar(self) -> None:
         self.parada = True
+        if cancelar := self.cancelar:
+            cancelar()
         if self.processo and self.processo.poll() is None:
             _matar(self.processo)
 

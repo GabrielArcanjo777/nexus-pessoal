@@ -6,23 +6,29 @@ Host e Origin conhecidos e o código da página em toda escrita.
 """
 from __future__ import annotations
 
+import html
 import json
 import re
 import secrets
 import tempfile
 import threading
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 from . import dashboard
 from .caderno import Caderno, ler_conversas, sugerir_da_conversa
-from .conexoes import CONEXOES, Falha, Resposta
+from .conexoes import Falha, Resposta, abrir_fora
 from .conversa import Conversas
+from .ias import Ias, OpenRouter
+from .obra import Obras
 
 PAGINA = Path(__file__).resolve().parent / "static" / "caderno.html"
 REDE = PAGINA.with_name("rede.js")
 PREFIXO = "/api/caderno/"
+VOLTA = """<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>NEXUS</title>
+<style>@font-face{{font-family:Arco;src:url(/assets/fonts/ga-arco-bold.woff2)}}body{{margin:0;min-height:100vh;display:grid;place-content:center;padding:24px;color:#fff;background:#2b1140;font:1.125rem/1.5 "Segoe UI",sans-serif}}h1{{margin:0 0 8px;font:2.5rem/1.1 Arco,sans-serif}}p{{margin:0;max-width:46ch}}</style>
+<h1>{titulo}</h1><p>{texto}</p></html>"""
 MAX_JSON = 1_048_576
 MAX_ARQUIVO = 600 * 1024 * 1024  # a exportação do ChatGPT passa fácil de 100 MB
 
@@ -47,9 +53,11 @@ def handler(storage, vault=None, **opcoes):
     importadas: dict[str, list] = {}  # só na memória: a conversa inteira não vai para o banco
     andando: dict[str, Resposta] = {}
     trava = threading.Lock()
+    ias = Ias(storage.data_dir)
+    obras = Obras(storage.data_dir / "obras", ias)
 
     def conversas(caderno: Caderno) -> Conversas:
-        return Conversas(caderno, andando, trava)
+        return Conversas(caderno, andando, trava, ias)
 
     def ler(caderno: Caderno, rota: str, q: dict[str, str]):
         if rota == "projetos":
@@ -59,18 +67,29 @@ def handler(storage, vault=None, **opcoes):
         if rota == "resumo":
             return {"texto": caderno.resumo(q.get("projeto", ""))}
         if rota == "ias":
-            with ThreadPoolExecutor(len(CONEXOES)) as juntas:
-                return {"ias": list(juntas.map(lambda c: c.situacao(), CONEXOES.values()))}
+            return {"ias": ias.situacao()}
         if rota == "conversas":
             return {"conversas": conversas(caderno).lista(q.get("projeto", ""))}
         if rota == "ver":
             return conversas(caderno).ver(q.get("projeto", ""), q.get("id", ""))
+        if rota in {"obra", "obra-arquivo"}:
+            slug = caderno._projeto(q.get("projeto", ""))["slug"]
+            return {"obra": obras.ver(slug)} if rota == "obra" else obras.arquivo(slug, q.get("caminho", ""))
         raise _Recusa("Rota não encontrada.", 404)
 
-    def escrever(caderno: Caderno, rota: str, d: dict):
+    def escrever(caderno: Caderno, rota: str, d: dict, casa: str = ""):
         slug = str(d.get("projeto") or "")
         if rota == "projetos":
             return caderno.criar_projeto(str(d.get("nome") or ""), str(d.get("sobre") or ""))
+        if rota == "apagar-projeto":
+            caderno._projeto(slug)
+            lixeira = storage.data_dir / "lixeira" / f"{slug}-{datetime.now():%Y%m%d-%H%M%S-%f}"
+            conversa = conversas(caderno)
+            for item in conversa.lista(slug):
+                conversa.apagar(slug, item["id"])
+            obras.tirar(slug, lixeira / "construcoes")
+            caderno.apagar_projeto(slug, lixeira)
+            return {"ok": True}
         if rota == "guardar":
             if d.get("conferir"):
                 parecidas = caderno.parecidas(slug, str(d.get("tipo")), str(d.get("texto") or ""))
@@ -92,17 +111,53 @@ def handler(storage, vault=None, **opcoes):
                 raise _Recusa("Escolha o arquivo de novo.", 404)
             return {"sugestoes": sugerir_da_conversa(caderno, slug, trazidas[numero]), "titulo": trazidas[numero]["titulo"]}
         if rota == "entrar":
-            conexao = CONEXOES.get(str(d.get("ia")))
-            if conexao is None:
-                raise _Recusa("Escolha o Claude ou o ChatGPT.")
+            conexao = ias.pegar(str(d.get("ia")))
+            if isinstance(conexao, OpenRouter):
+                endereco = conexao.pedir_login(casa)
+                try:
+                    abrir_fora(endereco)
+                except OSError:
+                    pass  # a tela mostra o endereço para clicar
+                return {"ok": True, "endereco": endereco}
             conexao.entrar()
+            return {"ok": True}
+        if rota == "ligar-ia":
+            ias.ligar(str(d.get("ia")), d.get("ligada") is True)
+            return {"ok": True}
+        if rota == "chave":
+            ias.com_chave(str(d.get("ia"))).conectar(str(d.get("chave") or ""))
+            return {"ok": True}
+        if rota == "esquecer-chave":
+            ias.com_chave(str(d.get("ia"))).esquecer()
+            return {"ok": True}
+        if rota == "modelo":
+            conexao = ias.pegar(str(d.get("ia")))
+            if not hasattr(conexao, "escolher"):
+                raise _Recusa("Essa IA usa o modelo do seu plano.")
+            conexao.escolher(str(d.get("modelo") or ""))
             return {"ok": True}
         if rota == "perguntar":
             return conversas(caderno).enviar(slug, str(d.get("ia") or ""), str(d.get("texto") or ""), conversa_id=d.get("id"),
                                              conferir=bool(d.get("conferir")), repetir=bool(d.get("repetir")),
-                                             com=_lista(d.get("com")), sem=_lista(d.get("sem")))
+                                             com=_lista(d.get("com")), sem=_lista(d.get("sem")),
+                                             quais=_lista(d.get("quais")), junta=str(d.get("junta") or ""))
         if rota == "parar":
             return conversas(caderno).parar(slug, str(d.get("id") or ""))
+        if rota.startswith("obra-"):
+            slug = caderno._projeto(slug)["slug"]
+            if rota == "obra-planejar":
+                return {"obra": obras.planejar(conversas(caderno), slug, str(d.get("texto") or ""), _lista(d.get("quais")), str(d.get("junta") or ""), d.get("do_zero") is True)}
+            if rota == "obra-construir":
+                return {"obra": obras.construir(slug, _lista(d.get("quais")), str(d.get("junta") or ""))}
+            if rota == "obra-parar":
+                return obras.parar(slug)
+            if rota == "obra-pasta":
+                abrir_fora(str(obras.pasta(slug)))
+                return {"ok": True}
+        if rota == "apressar":
+            return conversas(caderno).apressar(slug, str(d.get("id") or ""))
+        if rota == "apagar-conversa":
+            return conversas(caderno).apagar(slug, str(d.get("id") or ""))
         raise _Recusa("Rota não encontrada.", 404)
 
     class CadernoHandler(completo):
@@ -125,6 +180,9 @@ def handler(storage, vault=None, **opcoes):
                 self._json({"error": str(erro)}, erro.status)
             except Falha as erro:
                 self._json({"error": str(erro)}, 409)
+            except OSError as erro:
+                self.log_error("caderno: %r", erro)
+                self._json({"error": "Não consegui abrir. Tente de novo."}, 500)
             except KeyError as erro:
                 self._json({"error": str(erro.args[0]) if erro.args else "Não encontrado."}, 404)
             except (ValueError, TypeError) as erro:
@@ -151,6 +209,14 @@ def handler(storage, vault=None, **opcoes):
             if url.path == "/assets/rede.js":
                 if self._local():
                     self._send(REDE.read_bytes(), "text/javascript; charset=utf-8")
+                return None
+            if url.path.startswith("/volta/"):  # o navegador voltando do login do OpenRouter
+                if self._local():
+                    self._voltou(url.path[len("/volta/"):], urllib.parse.parse_qs(url.query).get("code", [""])[0])
+                return None
+            if url.path == PREFIXO + "obra.zip":
+                if self._local():
+                    self._zip(urllib.parse.parse_qs(url.query).get("projeto", [""])[0])
                 return None
             if url.path.startswith(PREFIXO):
                 if self._local():
@@ -182,8 +248,22 @@ def handler(storage, vault=None, **opcoes):
             except (ValueError, RecursionError):
                 self._json({"error": "JSON inválido."}, 400)
                 return None
-            self._responder(lambda c: escrever(c, rota, dados))
+            self._responder(lambda c: escrever(c, rota, dados, f"http://localhost:{self.server.server_port}"))
             return None
+
+        def _zip(self, slug: str) -> None:
+            try:
+                self._send(obras.zip(slug), "application/zip")
+            except KeyError as erro:
+                self._json({"error": str(erro.args[0])}, 404)
+
+        def _voltou(self, volta: str, codigo_do_login: str) -> None:
+            try:
+                ias.pegar("openrouter").receber_login(volta, codigo_do_login)
+                titulo, texto, status = "Conectado.", "Pode fechar esta aba e voltar ao NEXUS.", 200
+            except (Falha, ValueError) as erro:
+                titulo, texto, status = "Não conectou.", str(erro), 400
+            self._send(VOLTA.format(titulo=html.escape(titulo), texto=html.escape(texto)).encode(), "text/html; charset=utf-8", status)
 
         def _importar(self, tamanho: int) -> None:
             if tamanho > MAX_ARQUIVO:

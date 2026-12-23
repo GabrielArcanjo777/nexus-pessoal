@@ -40,7 +40,7 @@ import uuid
 from pathlib import Path
 
 #: Lista fechada. Ampliar exige mudança de código e de teste, de propósito.
-PROVIDERS: tuple[str, ...] = ("anthropic", "openai")
+PROVIDERS: tuple[str, ...] = ("anthropic", "openai", "gemini", "deepseek", "qwen", "grok", "openrouter")
 
 _MAGIC = b"NXCRED1\n"
 _ENTROPY_PREFIX = b"nexus-contextforge/credential/v1/"
