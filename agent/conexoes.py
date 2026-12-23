@@ -210,6 +210,9 @@ class Resposta:
     inicio: float = field(default_factory=time.monotonic)
     processo: subprocess.Popen | None = None
     cancelar: Callable[[], None] | None = None
+    #: Quando várias IAs trabalham juntas: a resposta de cada uma, e quem está juntando.
+    partes: list["Resposta"] = field(default_factory=list)
+    junta: str = ""
 
     def parar(self) -> None:
         self.parada = True

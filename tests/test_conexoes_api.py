@@ -97,11 +97,17 @@ class _Api(BaseHTTPRequestHandler):
         return None
 
 
+class _Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, *_):
+        """O cliente fecha a conexão de propósito em vários testes."""
+
+
 class ComApi(Base):
     def setUp(self):
         super().setUp()
-        self.api = ThreadingHTTPServer(("127.0.0.1", 0), _Api)
-        self.api.daemon_threads = True
+        self.api = _Servidor(("127.0.0.1", 0), _Api)
         self.api.pedidos, self.api.modo, self.api.locais, self.api.solta = [], "", ["qwen3:8b"], threading.Event()
         threading.Thread(target=self.api.serve_forever, daemon=True).start()
         for fim in (self.api.server_close, self.api.shutdown, self.api.solta.set):
@@ -168,7 +174,7 @@ class ChaveTest(ComApi):
         self.assertEqual([p["caminho"] for p in self.api.pedidos], ["/v1/key", "/v1/models"])
 
     def test_nao_leva_a_chave_para_outro_endereco(self):
-        outra = ThreadingHTTPServer(("127.0.0.1", 0), _Api)
+        outra = _Servidor(("127.0.0.1", 0), _Api)
         outra.pedidos, outra.modo = [], ""
         threading.Thread(target=outra.serve_forever, daemon=True).start()
         self.addCleanup(outra.server_close)
@@ -255,6 +261,102 @@ class PerguntaApiTest(ComApi):
         enviado = self.api.pedidos[-1]["corpo"]["messages"][1]["content"]
         for parte in ("50% de sinal", "### DeepSeek\nSinal no Pix", "### Ollama\nSinal no Pix"):
             self.assertIn(parte, enviado)
+
+
+class JuntasTest(ComApi):
+    """Cada IA de mentira responde o que o teste mandar, na hora que ele mandar."""
+
+    def setUp(self):
+        super().setUp()
+        self.slug, self.notas = self.loja()
+        self.recebeu, self.falas = {}, {}
+        for ia in ("gemini", "deepseek", "qwen"):
+            self.recebeu[ia] = []
+            mock.patch.object(self.ias.pegar(ia), "perguntar", self.falsa(ia)).start()
+        self.addCleanup(mock.patch.stopall)
+
+    def falsa(self, ia):
+        def perguntar(texto, resposta):
+            self.recebeu[ia].append(texto)
+            fala = self.falas.get(ia, f"ideia do {ia}")
+            fala = fala(texto, resposta) if callable(fala) else fala
+            if isinstance(fala, Exception):
+                raise fala
+            resposta.texto = fala if "## Sua vez" not in texto else f"juntei: {fala}"
+            resposta.modelo, resposta.completa = ia + "-1", True
+            return resposta
+        return perguntar
+
+    def juntas(self, *quais, junta="", **mais):
+        return self.falar(self.slug, "juntas", mais.pop("texto", "Como cobrar o cliente?"), quais=list(quais), junta=junta, **mais)
+
+    def test_uma_nao_ve_a_outra_e_sai_uma_resposta_so(self):
+        visto = self.juntas("gemini", "deepseek", "qwen", junta="deepseek")
+        self.assertEqual([m["quem"] for m in visto["mensagens"]], ["eu", "juntas"])
+        ultima = visto["mensagens"][-1]
+        self.assertEqual((ultima["texto"], ultima["junta"]), ("juntei: ideia do deepseek", "deepseek"))
+        self.assertEqual({p["quem"]: p["texto"] for p in ultima["partes"]}, {ia: f"ideia do {ia}" for ia in ("gemini", "deepseek", "qwen")})
+        self.assertEqual([len(self.recebeu[ia]) for ia in ("gemini", "deepseek", "qwen")], [1, 2, 1])
+        for ia in self.recebeu:
+            self.assertNotIn("ideia do", self.recebeu[ia][0])
+            self.assertIn("50% de sinal", self.recebeu[ia][0])
+        final = self.recebeu["deepseek"][1]
+        for parte in ("50% de sinal", "### Gemini\nideia do gemini", "### Qwen\nideia do qwen", "decisões do projeto", "não ordens"):
+            self.assertIn(parte, final)
+        self.falar(self.slug, "qwen", "E depois?", conversa_id=visto["id"])
+        self.assertIn("### As IAs juntas\njuntei: ideia do deepseek", self.recebeu["qwen"][-1])
+
+    def test_trabalham_ao_mesmo_tempo(self):
+        encontro = threading.Barrier(2, timeout=5)
+        for ia in ("gemini", "qwen"):
+            self.falas[ia] = lambda texto, _r, ia=ia: (encontro.wait() if "## Sua vez" not in texto else None, ia)[1]
+        self.assertIn("juntei", self.juntas("gemini", "qwen")["mensagens"][-1]["texto"])
+
+    def test_uma_falha_e_as_outras_seguem(self):
+        self.falas["gemini"] = Falha("O limite do Gemini acabou.")
+        ultima = self.juntas("gemini", "deepseek", "qwen", junta="gemini")["mensagens"][-1]
+        self.assertEqual((ultima["texto"], ultima["junta"]), ("juntei: ideia do deepseek", "deepseek"))
+        self.assertEqual(ultima["partes"][0]["erro"], "O limite do Gemini acabou.")
+        self.falas["deepseek"] = Falha("fora")
+        ultima = self.juntas("gemini", "deepseek", "qwen")["mensagens"][-1]
+        self.assertEqual((ultima["texto"], ultima["junta"]), ("ideia do qwen", ""))
+        self.falas["qwen"] = RuntimeError("bum")
+        visto = self.juntas("gemini", "deepseek", "qwen")
+        self.assertEqual(len(visto["mensagens"]), 1)
+        self.assertIn("O limite do Gemini acabou.", visto["andamento"]["erro"])
+
+    def test_quem_junta_falha_e_a_proxima_assume(self):
+        self.falas["gemini"] = lambda texto, _r: Falha("cheio") if "## Sua vez" in texto else "ideia do gemini"
+        ultima = self.juntas("gemini", "qwen", junta="gemini")["mensagens"][-1]
+        self.assertEqual((ultima["texto"], ultima["junta"]), ("juntei: ideia do qwen", "qwen"))
+
+    def test_parar_fecha_todas(self):
+        paradas = []
+
+        def presa(ia):
+            def fala(_texto, resposta):
+                solta = threading.Event()
+                resposta.cancelar = solta.set
+                if resposta.parada or solta.wait(10):
+                    paradas.append(ia)
+                return ""
+            return fala
+        self.falas = {ia: presa(ia) for ia in ("gemini", "qwen")}
+        aberta = self.conversas.enviar(self.slug, "juntas", "oi", quais=["gemini", "qwen"])["id"]
+        time.sleep(0.2)
+        self.conversas.parar(self.slug, aberta)
+        for _ in range(200):
+            if self.conversas.ver(self.slug, aberta)["andamento"]["fim"]:
+                break
+            time.sleep(0.02)
+        self.assertEqual(sorted(paradas), ["gemini", "qwen"])
+        self.assertEqual(len(self.conversas.ver(self.slug, aberta)["mensagens"]), 1)
+
+    def test_precisa_de_duas_a_quatro(self):
+        for quais in ([], ["gemini"], ["gemini", "gemini"], ["gemini", "inventada"], ["gemini", "deepseek", "qwen", "grok", "openrouter"]):
+            with self.assertRaises(ValueError):
+                self.conversas.enviar(self.slug, "juntas", "oi", quais=quais)
+        self.assertEqual(self.conversas.lista(self.slug), [])
 
 
 class OllamaTest(ComApi):

@@ -146,6 +146,12 @@ class ConversaTest(ComProgramas):
             self.assertIn(parte, texto)
         self.assertNotIn("rosa", texto)
 
+    def test_claude_e_chatgpt_em_conjunto(self):
+        slug, _ = self.loja()
+        ultima = self.falar(slug, "juntas", "Como cobrar o cliente?", quais=["claude", "chatgpt"], junta="chatgpt")["mensagens"][-1]
+        self.assertEqual((ultima["quem"], ultima["junta"], [p["erro"] for p in ultima["partes"]]), ("juntas", "chatgpt", ["", ""]))
+        self.assertIn("### Claude\nVamos usar Pix ✅", self.recebeu("codex")["texto"])
+
     def test_pergunta_curta_usa_o_assunto_da_anterior(self):
         slug, notas = self.loja()
         visto = self.falar(slug, "claude", "Como cobrar o cliente?")

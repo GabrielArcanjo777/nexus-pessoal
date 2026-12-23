@@ -480,6 +480,7 @@ def _por_api() -> tuple[PorApi, ...]:
 
 
 #: Nome de cada IA, inclusive das desligadas: conversa antiga continua dizendo quem respondeu.
+JUNTAS = "juntas"
 NOMES: dict[str, str] = {c.chave: c.nome for c in (*CONEXOES.values(), *_por_api())}
 
 
@@ -528,4 +529,4 @@ class Ias:
             return list(juntas.map(ver, self.todas.values()))
 
 
-__all__ = ["Ias", "NOMES", "PorApi", "Ollama"]
+__all__ = ["Ias", "JUNTAS", "NOMES", "PorApi", "Ollama"]
