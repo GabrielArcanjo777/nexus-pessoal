@@ -1,23 +1,53 @@
 # NEXUS Pessoal
 
 **Uma memória só para todas as suas IAs.** Claude, ChatGPT, Gemini, DeepSeek, Qwen, Grok e outras. Você guarda as decisões do projeto uma vez;
-o NEXUS manda junto só as que importam para cada pergunta, e a conversa continua mesmo
+o NEXUS manda junto em cada pergunta, e a conversa continua mesmo
 quando você troca de IA. Os dados ficam no seu computador.
 
 ![Tela do NEXUS: a rede com as anotações do projeto e a conversa com o ChatGPT](docs/tela.jpg)
+
+## Em 1 minuto
+
+Cada conversa nova com uma IA começa do zero. O NEXUS guarda o que o projeto já decidiu e
+manda junto em cada pergunta, para qualquer IA.
+
+| Medi | Resultado |
+|---|---|
+| Decisões do projeto que a IA respeitou, trocando de IA a cada pergunta | 9 de 34 sem o NEXUS, 33 de 34 com ele ([MEMORIA.md](docs/MEMORIA.md)) |
+| Três IAs num projeto só, contra uma sozinha, em 5 sites pequenos | empate em 40 de 40, por 3 vezes o custo ([PROVA.md](docs/PROVA.md)) |
+
+O segundo número mudou o rumo: várias IAs juntas não compensam em projeto pequeno, então o
+centro do NEXUS é a memória.
+
+**Três partes do código para olhar primeiro**
+
+1. **Quais anotações vão em cada pergunta:** `montar`, em [`agent/caderno.py`](agent/caderno.py).
+   Projeto pequeno manda todas, menos tarefa de outro assunto. No grande, a busca escolhe o assunto, e as
+   decisões entram mesmo quando ela não acha.
+2. **Duas IAs nunca mexem no mesmo arquivo:** `ler_plano` e `_fazer`, em
+   [`agent/obra.py`](agent/obra.py). O plano que repete arquivo é recusado antes de começar, e o que
+   uma IA manda fora dos arquivos dela é jogado fora.
+3. **O site pronto roda em outra porta:** [`agent/previa.py`](agent/previa.py). Porta diferente é outra
+   origem para o navegador, então o código escrito pela IA não alcança a página, as chaves nem
+   as anotações.
+
+Python 3.11, SQLite, sem framework web. O GitHub Actions testa e monta para Windows, macOS e Linux.
+
+## Como foi feito
+
+Programei com IA: a maior parte do código foi escrita pelo Claude Code, e os commits mostram
+isso. As decisões foram minhas: uma memória que serve em qualquer IA, a pessoa escolher quais
+usa, cada IA cuidar de uma parte sem mexer na da outra, os dados ficarem no computador e medir
+antes de dizer que funciona.
 
 > Software proprietário. Copyright © 2026 Gabriel Arcanjo. Todos os direitos
 > reservados. Veja [LICENSE](LICENSE).
 
 ---
 
-## O problema
+## Por baixo
 
-Cada conversa nova com uma IA começa do zero, e cada IA só sabe do que passou por ela.
-O NEXUS guarda o que já foi decidido e monta o contexto de cada pergunta dentro de um
-limite de tokens.
-
-Por baixo está o **AOP (Agent-Oriented Project)**, um formato que descreve o projeto para
+O **AOP (Agent-Oriented Project)** é o formato que descreve o projeto para
 agentes de IA: [`docs/AGENT_ORIENTED_PROJECT.md`](docs/AGENT_ORIENTED_PROJECT.md) e
 [`docs/CONTEXT_COMPILER.md`](docs/CONTEXT_COMPILER.md).
 
@@ -35,9 +65,8 @@ O aplicativo abre no **caderno**, a tela simples:
 A aba **Rede** mostra o projeto como uma rede neural: cada ponto da entrada é uma
 anotação. Clicar põe ou tira da próxima pergunta, e clicar na IA escolhe quem responde.
 
-**A memória ajuda?** Em 8 pedidos, trocando de IA a cada pergunta, a IA respeitou 9 de 34
-decisões do projeto sem o NEXUS e 33 com ele. Colar um arquivo de notas em cada pergunta dá
-os mesmos 33: o ganho é não ter esse trabalho. Está tudo em [docs/MEMORIA.md](docs/MEMORIA.md).
+Colar um arquivo de notas em cada pergunta acerta tanto quanto o NEXUS (33 de 34 nos dois).
+O ganho é não ter esse trabalho: juntar, atualizar, colar de novo e levar a conversa junto.
 
 **Trazer conversas** abre o ZIP exportado do ChatGPT ou do Claude e faz a mesma
 separação em conversas antigas.
