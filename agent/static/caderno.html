@@ -29,7 +29,7 @@ aside button[aria-current] { color: var(--tinta); background: #fff; font-weight:
 aside small { font-size: .875rem; opacity: .8; }
 .pe { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--ameixa-claro); }
 
-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); align-items: start; min-width: 0; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 43%); align-items: start; min-width: 0; }
 .notas { padding: 26px 32px 60px; min-width: 0; }
 .mesa { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 26px 26px 40px; background: var(--lilas); }
 h1 { font-size: 2rem; overflow-wrap: anywhere; }
@@ -72,6 +72,44 @@ label { display: block; font-weight: 600; margin-bottom: 4px; }
 .editar { padding: 6px 0 14px; }
 .vazio { margin: 34px 0; color: var(--apagado); max-width: 46ch; }
 
+.topo { display: flex; gap: 10px; margin-bottom: 14px; }
+.topo select { min-width: 0; text-overflow: ellipsis; }
+.topo .botao { flex: none; }
+.conversa { list-style: none; margin: 0; padding: 0; }
+.conversa > li { position: relative; padding: 0 0 22px 28px; }
+.conversa > li::before { content: ""; position: absolute; left: 7px; top: 12px; bottom: -12px; width: 2px; background: var(--fio); }
+.conversa > li:last-child::before { bottom: 100%; }
+.conversa > li::after { content: ""; position: absolute; left: 1px; top: 5px; width: 14px; height: 14px; border: 2px solid var(--fio); border-radius: 50%; background: var(--fio); }
+.conversa > li.eu::after { background: var(--lilas); }
+.conversa h3 { font-size: 1.0625rem; margin-bottom: 4px; }
+.conversa small { color: var(--apagado); font-size: .875rem; }
+.conversa .eu .fala { white-space: pre-wrap; }
+.conversa > li.chegando::after { background: var(--lilas); border-right-color: transparent; }
+.fala { overflow-wrap: anywhere; }
+.fala > * { margin: 0 0 10px; }
+.fala > :last-child { margin-bottom: 0; }
+.fala p, .fala li { white-space: pre-line; }
+.fala h4 { font-size: 1rem; font-weight: 700; }
+.fala ul, .fala ol { padding-left: 22px; }
+.fala ul { list-style: disc; }
+.fala li + li { margin-top: 4px; }
+.fala code { font: .875em PlexMono, ui-monospace, monospace; background: #fff; padding: 1px 4px; }
+.fala pre code { padding: 0; font-size: 1em; }
+.fala .tabela { overflow-x: auto; }
+.fala table { border-collapse: collapse; background: #fff; }
+.fala th, .fala td { padding: 6px 10px; border: 1px solid var(--linha); text-align: left; vertical-align: top; }
+.fala a { color: inherit; }
+.miudo { min-height: 44px; padding: 8px 0; margin-right: 18px; color: var(--ameixa); background: none; border: 0; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.miudo:hover { text-decoration-thickness: 2px; }
+.com-conversa #pedir { position: sticky; bottom: -40px; margin: 0 -26px -40px; padding: 14px 26px 22px; background: var(--lilas); border-top: 1px solid var(--linha); }
+.com-conversa #pedir h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ias { display: flex; gap: 4px 20px; margin: 0 0 8px; padding: 0; border: 0; }
+.ias label { margin: 0; padding: 8px 0 6px; font-weight: 400; color: var(--apagado); border-bottom: 3px solid transparent; cursor: pointer; }
+.ias label:has(:checked) { color: var(--tinta); border-color: var(--fio); font-weight: 600; }
+.ias label:has(:focus-visible) { outline: 3px solid var(--fio); }
+.ias input { position: absolute; opacity: 0; }
+.ligar { margin-top: 4px; }
+.ligar p { margin: 0 0 8px; }
 .saida { margin-top: 20px; }
 .medida { margin: 0 0 8px; }
 .medida b { color: var(--fio); }
@@ -95,12 +133,13 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
 .comeco h1 { font-size: 2.75rem; margin-bottom: 26px; }
 .comeco input, .comeco textarea { margin-bottom: 14px; }
 
-@media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr); } .mesa { position: static; height: auto; order: -1; } }
+@media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr); } .mesa { position: static; height: auto; order: -1; } .com-conversa #pedir { position: static; } }
 @media (max-width: 720px) {
   body { display: block; }
   aside { position: static; height: auto; padding: 14px; }
   .marca { padding-bottom: 6px; }
   .notas, .mesa, .comeco { padding: 20px 16px 32px; }
+  .com-conversa #pedir { margin: 0 -16px -32px; padding: 14px 16px 20px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .botao, aside button { transition: transform .12s, background-color .15s; }
@@ -108,9 +147,11 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
   .presa .no::before { animation: prender .35s cubic-bezier(.2, .9, .3, 1.5) calc(var(--i, 0) * 70ms) backwards; }
   .fio > li.presa::before { transform-origin: top; animation: puxar .3s ease-out calc(var(--i, 0) * 70ms) backwards; }
   .nova { animation: chegar .3s ease-out; }
+  .conversa > li.chegando::after { animation: girar .9s linear infinite; }
 }
 @keyframes prender { from { transform: scale(.4); background: #fff; } }
 @keyframes puxar { from { transform: scaleY(0); } }
+@keyframes girar { to { transform: rotate(1turn); } }
 @keyframes chegar { from { opacity: 0; transform: translateY(-8px); } }
 </style>
 </head>
@@ -167,11 +208,24 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
     <ul class="fio" id="fio"></ul>
     <div class="linha"><button class="botao leve" id="baixar" hidden>Baixar o projeto em texto</button></div>
   </section>
-  <section class="mesa" aria-label="Contexto para a IA">
+  <section class="mesa" id="mesa" aria-label="Conversa com a IA">
+    <div class="topo" id="topo" hidden>
+      <select id="antigas" aria-label="Conversas deste projeto"></select>
+      <button type="button" class="botao leve" id="nova-conversa">Nova</button>
+    </div>
+    <ol class="conversa" id="conversa"></ol>
     <form id="pedir">
       <h2><label for="pedido">O que você quer fazer agora?</label></h2>
-      <textarea id="pedido" style="margin-top:10px" placeholder="Receber encomenda pelo site e avisar no WhatsApp"></textarea>
-      <div class="linha"><button class="botao">Montar contexto</button></div>
+      <fieldset class="ias" aria-label="Quem responde">
+        <label><input type="radio" name="ia" value="claude">Claude</label>
+        <label><input type="radio" name="ia" value="chatgpt">ChatGPT</label>
+        <label><input type="radio" name="ia" value="outra">Outra IA</label>
+      </fieldset>
+      <div class="ligar" id="ligar" hidden></div>
+      <div id="escrever">
+        <textarea id="pedido" placeholder="Receber encomenda pelo site e avisar no WhatsApp"></textarea>
+        <div class="linha"><button class="botao" id="enviar">Perguntar</button><button type="button" class="botao leve" id="parar" hidden>Parar</button><small id="conta"></small></div>
+      </div>
       <p class="erro" role="alert"></p>
     </form>
     <div class="saida" id="saida" hidden>
@@ -195,6 +249,7 @@ const $ = (id) => document.getElementById(id);
 const NOMES = { decisao: "Decisões", problema: "Problemas", tarefa: "A fazer", informacao: "Informações", feito: "Feito" };
 const UM = { decisao: "Decisão", tarefa: "A fazer", problema: "Problema", informacao: "Informação" };
 let projetos = [], atual = null, notas = [], contexto = null, com = new Set(), sem = new Set(), aberta = null, ultima = null;
+let ias = {}, conversa = null, vigia = 0, espera = 0;
 
 async function pedir(rota, dados) {
   const envio = dados === undefined ? {} : {
@@ -217,7 +272,7 @@ function el(tag, props = {}, ...filhos) {
 function aoEnviar(form, acao) {
   form.addEventListener("submit", async (evento) => {
     evento.preventDefault();
-    const botao = form.querySelector(".botao"), erro = form.querySelector(":scope > .erro");
+    const botao = form.querySelector("button:not([type=button])"), erro = form.querySelector(":scope > .erro");
     if (botao.disabled) return;
     botao.disabled = true; erro.textContent = "";
     try { await acao(); } catch (falha) { erro.textContent = falha.message; } finally { botao.disabled = false; }
@@ -231,8 +286,8 @@ async function carregar(slug) {
   const projeto = projetos.find((p) => p.slug === guardado) ?? projetos[0];
   projeto ? await abrir(projeto) : comeco();
 }
-function lembrar(slug) {
-  try { return slug === undefined ? localStorage.getItem("projeto") : localStorage.setItem("projeto", slug); } catch { return null; }
+function lembrar(valor, chave = "projeto") {
+  try { return valor === undefined ? localStorage.getItem(chave) : localStorage.setItem(chave, valor); } catch { return null; }
 }
 function menu() {
   $("projetos").replaceChildren(...projetos.map((p) => {
@@ -244,29 +299,38 @@ function menu() {
   $("trazer").hidden = !atual;
 }
 function comeco() {
-  atual = null; menu();
+  atual = null; conversa = null; clearTimeout(vigia); clearTimeout(espera); menu();
   $("tela").replaceChildren($("t-comeco").content.cloneNode(true));
   aoEnviar($("criar"), async () => carregar((await pedir("projetos", { nome: $("nome").value, sobre: $("sobre").value })).slug));
   $("nome").focus();
 }
 async function abrir(projeto) {
-  atual = projeto; contexto = null; com = new Set(); sem = new Set(); aberta = null;
+  atual = projeto; clearTimeout(vigia); clearTimeout(espera); conversa = null; contexto = null; com = new Set(); sem = new Set(); aberta = null;
   lembrar(projeto.slug); menu();
   $("tela").replaceChildren($("t-projeto").content.cloneNode(true));
   $("p-nome").textContent = projeto.nome;
   $("p-sobre").textContent = projeto.sobre;
   aoEnviar($("anotar"), () => anotar());
-  aoEnviar($("pedir"), async () => { com = new Set(); sem = new Set(); await montar(); $("saida").scrollIntoView({ block: "nearest" }); });
+  aoEnviar($("pedir"), async () => {
+    if (quem() !== "outra") return perguntar({ texto: $("pedido").value });
+    com = new Set(); sem = new Set(); await montar(); $("saida").scrollIntoView({ block: "nearest" });
+  });
   aoEnviar($("voltar"), async () => {
     const { sugestoes } = await pedir("sugerir", { projeto: atual.slug, texto: $("resposta").value });
     mostrarSugestoes($("sugestoes"), sugestoes, "Resposta da IA", () => { $("resposta").value = ""; });
   });
   for (const id of ["texto", "pedido"]) $(id).addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $(id).form.requestSubmit(); }
+    const conversando = id === "pedido" && quem() !== "outra" && !e.shiftKey && !e.isComposing;
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey || conversando)) { e.preventDefault(); $(id).form.requestSubmit(); }
   });
   $("copiar").onclick = copiar;
   $("baixar").onclick = baixar;
+  for (const radio of document.querySelectorAll("[name=ia]")) radio.onchange = () => { lembrar(radio.value, "ia"); trocarIa(); };
+  $("parar").onclick = () => pedir("parar", { projeto: atual.slug, id: conversa.id });
+  $("nova-conversa").onclick = () => { mostrar(null); $("pedido").focus(); };
+  $("antigas").onchange = () => verConversa($("antigas").value);
   await atualizar();
+  await Promise.all([verIas(true), listarConversas().then((lista) => lista.length ? verConversa(lista[0].id) : mostrar(null))]);
 }
 async function atualizar() {
   notas = (await pedir("notas?projeto=" + encodeURIComponent(atual.slug))).notas;
@@ -311,7 +375,7 @@ function editar(nota) {
   texto.setAttribute("aria-label", "Editar anotação");
   const erro = el("p", { className: "erro" });
   const fazer = (dados) => async () => {
-    try { await pedir("mudar", { id: nota.id, ...dados() }); aberta = null; await atualizar(); if (contexto) await montar(); }
+    try { await pedir("mudar", { id: nota.id, ...dados() }); aberta = null; await atualizar(); await remontar(); }
     catch (falha) { erro.textContent = falha.message; }
   };
   let certeza = false;
@@ -340,7 +404,7 @@ async function anotar(extra = { conferir: true }) {
     return;
   }
   troca.hidden = true; $("texto").value = ""; ultima = nota.id;
-  await atualizar(); if (contexto) await montar();
+  await atualizar(); await remontar();
   $("texto").focus();
 }
 
@@ -355,26 +419,248 @@ async function montar() {
   $("copiar").textContent = "Copiar";
   desenhar();
 }
+/** Depois de mexer numa anotação, refaz o texto que vai ser copiado, se tiver um na tela. */
+async function remontar() { if (contexto && quem() === "outra") await montar(); }
 async function prender(id, por) {
   (por ? com : sem).add(id); (por ? sem : com).delete(id);
+  if (quem() !== "outra") {
+    const antes = (contexto?.escolhidas ?? []).filter((n) => n.id !== id);
+    contexto = { escolhidas: por ? [...antes, { id, motivo: "vai na próxima pergunta" }] : antes, fora: [] };
+    return desenhar();
+  }
   const erro = $("pedir").querySelector(".erro");
   erro.textContent = "";
   try { await montar(); } catch (falha) { com.delete(id); sem.delete(id); erro.textContent = falha.message; }
 }
-async function copiar() {
-  try { await navigator.clipboard.writeText(contexto.texto); }
+/** Copia o texto; se a janela não deixar, seleciona o elemento para a pessoa copiar. */
+async function paraArea(texto, elemento) {
+  try { await navigator.clipboard.writeText(texto); }
   catch {
-    getSelection().selectAllChildren($("contexto"));
-    if (!document.execCommand("copy")) { $("copiar").textContent = "Aperte Ctrl+C"; return; }
+    getSelection().selectAllChildren(elemento);
+    if (!document.execCommand("copy")) return false;
     getSelection().removeAllRanges();
   }
-  $("copiar").textContent = "Copiado. Cole na sua IA";
+  return true;
+}
+async function copiar() {
+  $("copiar").textContent = (await paraArea(contexto.texto, $("contexto"))) ? "Copiado. Cole na sua IA" : "Aperte Ctrl+C";
 }
 async function baixar() {
   const { texto } = await pedir("resumo?projeto=" + encodeURIComponent(atual.slug));
   const link = el("a", { href: URL.createObjectURL(new Blob([texto], { type: "text/markdown" })), download: atual.slug + ".md" });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
+
+/* ------------------------------------------------- conversa com as IAs */
+const NOME_IA = { claude: "Claude", chatgpt: "ChatGPT" };
+const quem = () => document.querySelector("[name=ia]:checked")?.value ?? "outra";
+const outraIa = (ia) => (ia === "claude" ? "chatgpt" : "claude");
+const artigo = (ia) => "o " + NOME_IA[ia];
+
+async function verIas(primeira) {
+  const slug = atual.slug;
+  const lista = (await pedir("ias")).ias;
+  if (atual?.slug !== slug) return;
+  ias = Object.fromEntries(lista.map((i) => [i.chave, i]));
+  if (primeira) {
+    const escolha = lembrar(undefined, "ia") ?? lista.find((i) => i.estado === "pronto")?.chave ?? "claude";
+    document.querySelector(`[name=ia][value=${escolha}]`).checked = true;
+  }
+  trocarIa();
+}
+/** Mostra o que a IA escolhida precisa: instalar, entrar ou só a pergunta. */
+function trocarIa() {
+  clearTimeout(espera);
+  const ia = ias[quem()], pronta = !ia || ia.estado === "pronto";
+  $("ligar").hidden = pronta; $("escrever").hidden = !pronta;
+  $("saida").hidden = quem() !== "outra" || !$("contexto").textContent;
+  $("enviar").textContent = ia ? "Perguntar" : "Montar contexto";
+  $("conta").textContent = ia?.conta === "chave" ? "Sua conta usa chave de API: cobra por pergunta." : "";
+  $("pedir").querySelector(".erro").textContent = "";
+  if (!pronta) ligar(ia);
+  if (conversa) desenharConversa();
+}
+function ligar(ia) {
+  const caixa = $("ligar"), marca = ia.chave + ia.estado;
+  // Confere sozinho até a pessoa terminar de instalar ou de entrar.
+  espera = setTimeout(() => verIas().catch(() => {}), 5000);
+  if (caixa.dataset.marca === marca) return;
+  caixa.dataset.marca = marca;
+  if (ia.estado === "instalar") {
+    const copia = el("button", { type: "button", className: "botao" }, "Copiar comando");
+    copia.onclick = async () => { copia.textContent = (await paraArea(ia.instalar, comando)) ? "Copiado" : "Aperte Ctrl+C"; };
+    const comando = el("pre", {}, ia.instalar);
+    caixa.replaceChildren(el("p", {}, `Instale o programa oficial: abra o ${navigator.userAgent.includes("Windows") ? "PowerShell" : "Terminal"}, cole e aperte Enter.`),
+      comando, el("div", { className: "linha" }, copia), el("p", { className: "sobre", style: "margin-top:10px" }, ia.precisa));
+    return;
+  }
+  const aviso = el("p", { className: "sobre" }, "O login é no site oficial. O NEXUS não vê sua senha.");
+  const entrar = el("button", { type: "button", className: "botao" }, "Entrar no " + ia.nome);
+  entrar.onclick = async () => {
+    try { await pedir("entrar", { ia: ia.chave }); aviso.textContent = "Termine o login no navegador. Aqui muda sozinho."; }
+    catch (falha) { aviso.textContent = falha.message; }
+  };
+  caixa.replaceChildren(aviso, entrar);
+}
+async function listarConversas() {
+  const lista = (await pedir("conversas?projeto=" + encodeURIComponent(atual.slug))).conversas;
+  $("antigas").replaceChildren(...lista.map((c) => el("option", { value: c.id }, c.titulo)));
+  $("topo").hidden = !lista.length;
+  return lista;
+}
+async function verConversa(id) {
+  const slug = atual.slug;
+  const dados = await pedir(`ver?projeto=${encodeURIComponent(slug)}&id=${encodeURIComponent(id)}`);
+  if (atual?.slug === slug) mostrar(dados);
+}
+function mostrar(dados) {
+  clearTimeout(vigia);
+  const mesma = conversa?.id === dados?.id;
+  conversa = dados;
+  if (!$("conversa")) return;
+  if (!mesma) { com = new Set(); sem = new Set(); contexto = null; desenhar(); }
+  if (dados) $("antigas").value = dados.id; else $("antigas").selectedIndex = -1;
+  desenharConversa();
+  const andando = dados?.andamento && !dados.andamento.fim;
+  $("parar").hidden = !andando; $("enviar").hidden = Boolean(andando);
+  if (andando) vigia = setTimeout(acompanhar, 500, dados.id);
+}
+async function acompanhar(id) {
+  try { if (conversa?.id === id) await verConversa(id); }
+  catch (falha) { if (conversa?.id === id) $("pedir").querySelector(".erro").textContent = falha.message; return; }
+  if (conversa?.id === id && conversa.andamento?.erro) verIas().catch(() => {});
+}
+async function perguntar(mais) {
+  const nova = !conversa;
+  const dados = await pedir("perguntar", { projeto: atual.slug, ia: quem(), id: conversa?.id, com: [...com], sem: [...sem], ...mais });
+  if (mais.texto) $("pedido").value = "";
+  if (nova) await listarConversas();
+  const usadas = dados.mensagens.at(-1).notas;
+  conversa = { id: dados.id };
+  mostrar(dados);
+  contexto = { escolhidas: usadas.map((id) => ({ id, motivo: "" })), fora: [] };
+  desenhar();
+  $("mesa").scrollTop = $("mesa").scrollHeight;
+}
+/** Botão dentro da conversa: mostra o erro no mesmo lugar do formulário. */
+function acao(nome, fazer) {
+  const botao = el("button", { type: "button", className: "miudo" }, nome);
+  botao.onclick = async () => {
+    const erro = $("pedir").querySelector(".erro");
+    erro.textContent = ""; botao.disabled = true;
+    try { await fazer(botao); } catch (falha) { erro.textContent = falha.message; } finally { botao.disabled = false; }
+  };
+  return botao;
+}
+const passarPara = (ia, dados) => () => { document.querySelector(`[name=ia][value=${ia}]`).checked = true; trocarIa(); return perguntar(dados); };
+
+function desenharConversa() {
+  const mesa = $("mesa"), noFim = mesa.scrollHeight - mesa.scrollTop - mesa.clientHeight < 80;
+  const { mensagens = [], andamento } = conversa ?? {};
+  mesa.classList.toggle("com-conversa", mensagens.length > 0);
+  $("pedido").placeholder = mensagens.length ? "Continue a conversa" : "Receber encomenda pelo site e avisar no WhatsApp";
+  const pronta = (ia) => ias[ia]?.estado === "pronto";
+  // Só troca o que mudou: redesenhar tudo apagaria as sugestões abertas e a seleção de texto.
+  const lista = $("conversa"), vistos = new Set();
+  const por = (chave, marca, fazer) => {
+    vistos.add(chave);
+    const velho = [...lista.children].find((n) => n.dataset.chave === chave);
+    if (velho?.dataset.marca === marca) return;
+    const no = fazer(); no.dataset.chave = chave; no.dataset.marca = marca;
+    velho ? velho.replaceWith(no) : lista.append(no);
+  };
+  mensagens.forEach((m, i) => {
+    const ultima = i === mensagens.length - 1, outra = outraIa(m.quem);
+    const conferir = m.quem !== "eu" && ultima && pronta(outra);
+    por(m.id, String(conferir), () => m.quem === "eu" ? minha(m) : dela(m, conferir ? outra : null));
+  });
+  const ultima = mensagens.at(-1);
+  if (andamento && !andamento.fim) {
+    por("andamento", andamento.quem + andamento.texto.length, () => el("li", { className: "chegando" }, el("h3", {}, NOME_IA[andamento.quem]),
+      andamento.texto ? fala(andamento.texto) : el("small", {}, "Pensando")));
+  } else if (ultima?.quem === "eu") {
+    const erro = andamento?.erro || "Ficou sem resposta.";
+    const quais = ["claude", "chatgpt"].filter(pronta);
+    por("falhou", erro + quais, () => el("li", {}, el("h3", {}, NOME_IA[andamento?.quem] ?? "NEXUS"), el("p", { className: "erro", style: "margin:0" }, erro),
+      ...quais.map((ia) => acao(ia === andamento?.quem ? "Tentar de novo" : "Perguntar para " + artigo(ia), passarPara(ia, { repetir: true })))));
+  }
+  for (const no of [...lista.children]) if (!vistos.has(no.dataset.chave)) no.remove();
+  if (noFim) mesa.scrollTop = mesa.scrollHeight;
+}
+function minha(m) {
+  const li = el("li", { className: "eu" }, el("div", { className: "fala" }, m.conferir ? "Confira a última resposta." : m.texto));
+  if (m.notas.length) li.append(el("small", {}, m.notas.length === 1 ? "com 1 anotação" : `com ${m.notas.length} anotações`));
+  return li;
+}
+function dela(m, outra) {
+  const caixa = el("div", { id: "s-" + m.id });
+  const li = el("li", {}, el("h3", {}, NOME_IA[m.quem]), fala(m.texto));
+  if (m.parada) li.append(el("small", {}, "Você parou aqui."), el("br"));
+  li.append(acao("Guardar o que vale", async () => {
+    if (caixa.childElementCount) return caixa.replaceChildren();
+    mostrarSugestoes(caixa, (await pedir("sugerir", { projeto: atual.slug, texto: m.texto })).sugestoes, NOME_IA[m.quem], () => {});
+  }));
+  if (outra) li.append(acao(`Pedir para ${artigo(outra)} conferir`, passarPara(outra, { conferir: true })));
+  li.append(caixa);
+  return li;
+}
+
+/** Markdown das respostas. Monta os elementos um a um: nada do que a IA escreve vira HTML. */
+function fala(texto) {
+  const caixa = el("div", { className: "fala" }), linhas = texto.replace(/\r/g, "").split("\n");
+  for (let i = 0; i < linhas.length;) {
+    const l = linhas[i];
+    let m;
+    if (!l.trim() || /^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { i++; }
+    else if ((m = l.match(/^\s*(```+|~~~+)/))) {
+      const codigo = [];
+      for (i++; i < linhas.length && !linhas[i].trim().startsWith(m[1]); i++) codigo.push(linhas[i]);
+      i++; caixa.append(el("pre", { tabIndex: 0 }, el("code", {}, codigo.join("\n"))));
+    } else if ((m = l.match(/^\s*#{1,6}\s+(.*)/))) { caixa.append(el("h4", {}, ...frase(m[1]))); i++; }
+    else if (l.includes("|") && /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/.test(linhas[i + 1] ?? "") && linhas[i + 1].includes("|")) {
+      const celulas = (x) => x.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      const corpo = [];
+      const cabeca = el("tr", {}, ...celulas(l).map((c) => el("th", {}, ...frase(c))));
+      for (i += 2; i < linhas.length && linhas[i].includes("|"); i++) corpo.push(el("tr", {}, ...celulas(linhas[i]).map((c) => el("td", {}, ...frase(c)))));
+      caixa.append(el("div", { className: "tabela" }, el("table", {}, cabeca, ...corpo)));
+    } else if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) i = itens(caixa, linhas, i);
+    else {
+      const p = [];
+      for (; i < linhas.length && linhas[i].trim() && !/^\s*(#{1,6}\s|```|~~~|[-*+]\s|\d+[.)]\s)/.test(linhas[i]); i++) p.push(linhas[i].replace(/^\s*>\s?/, ""));
+      if (!p.length) p.push(linhas[i++]);
+      caixa.append(el("p", {}, ...frase(p.join("\n"))));
+    }
+  }
+  return caixa;
+}
+/** Lista com sublistas pela distância da margem. Devolve a linha em que parou. */
+function itens(onde, linhas, i) {
+  const recuo = (l) => l.match(/^\s*/)[0].length, base = recuo(linhas[i]);
+  const numero = linhas[i].match(/^\s*(\d+)[.)]/);
+  const lista = el(numero ? "ol" : "ul", numero ? { start: Number(numero[1]) } : {});
+  onde.append(lista);
+  while (i < linhas.length) {
+    const m = linhas[i].match(/^\s*(?:[-*+]|(\d+)[.)])\s+(.*)/);
+    if (m && recuo(linhas[i]) > base + 1) { i = itens(lista.lastElementChild, linhas, i); continue; }
+    if (m && recuo(linhas[i]) >= base - 1 && Boolean(m[1]) === Boolean(numero)) { lista.append(el("li", {}, ...frase(m[2]))); i++; continue; }
+    if (!m && linhas[i].trim() && recuo(linhas[i]) > base && !/^\s*```/.test(linhas[i])) { lista.lastElementChild.append("\n", ...frase(linhas[i].trim())); i++; continue; }
+    if (!linhas[i].trim() && /^\s*([-*+]|\d+[.)])\s/.test(linhas[i + 1] ?? "") && recuo(linhas[i + 1]) >= base) { i++; continue; }
+    break;
+  }
+  return i;
+}
+function frase(texto) {
+  const saida = [], padrao = /`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>")]+)|(?<![\w*])\*([^*\n]+)\*(?![\w*])/g;
+  let fim = 0;
+  for (const m of texto.matchAll(padrao)) {
+    saida.push(texto.slice(fim, m.index));
+    const link = m[4] ?? m[5];
+    saida.push(m[1] ? el("code", {}, m[1]) : m[2] ? el("strong", {}, ...frase(m[2])) : link ? el("a", { href: link, target: "_blank", rel: "noreferrer" }, m[3] ?? link) : el("em", {}, m[6]));
+    fim = m.index + m[0].length;
+  }
+  saida.push(texto.slice(fim));
+  return saida;
 }
 
 /* ------------------------------------------------------------ sugestões */
@@ -405,7 +691,7 @@ function mostrarSugestoes(onde, lista, origem, depois) {
         l.marca.checked = false; l.no.remove();
       }
       onde.replaceChildren(); depois?.();
-      await atualizar(); if (contexto) await montar();
+      await atualizar(); await remontar();
     } catch (falha) { erro.textContent = falha.message; contar(); }
   };
   contar();

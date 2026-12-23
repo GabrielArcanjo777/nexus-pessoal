@@ -424,7 +424,7 @@ class ClaudeCodeCLIProvider(ProviderPort):
         try:
             check = subprocess.run(
                 [executable, "auth", "status", "--json"],
-                capture_output=True, text=True, timeout=timeout, check=False,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False,
                 env=self._environment(),
             )
             status = json.loads(check.stdout or "{}")
@@ -493,7 +493,7 @@ class ClaudeCodeCLIProvider(ProviderPort):
         ]
         try:
             completed = subprocess.run(
-                command, input=prompt, capture_output=True, text=True,
+                command, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
                 timeout=self.timeout, check=False, env=self._environment(),
             )
         except subprocess.TimeoutExpired as error:
@@ -631,7 +631,7 @@ class OpenCodeCLIProvider(ProviderPort):
             return []
         try:
             completed = subprocess.run(
-                [executable, "models"], capture_output=True, text=True,
+                [executable, "models"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                 timeout=timeout or self.status_timeout, check=False,
                 env=self._environment(), cwd=str(self.sandbox_dir()),
             )
@@ -720,7 +720,7 @@ class OpenCodeCLIProvider(ProviderPort):
 
         try:
             completed = subprocess.run(
-                command, capture_output=True, text=True, timeout=self.timeout,
+                command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=self.timeout,
                 check=False, env=self._environment(), cwd=str(self.sandbox_dir()),
             )
         except subprocess.TimeoutExpired as error:
