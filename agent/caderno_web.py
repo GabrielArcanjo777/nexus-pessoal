@@ -8,20 +8,16 @@ from __future__ import annotations
 
 import html
 import json
-import os
 import re
 import secrets
-import subprocess
-import sys
 import tempfile
 import threading
 import urllib.parse
-import webbrowser
 from pathlib import Path
 
 from . import dashboard
 from .caderno import Caderno, ler_conversas, sugerir_da_conversa
-from .conexoes import Falha, Resposta
+from .conexoes import Falha, Resposta, abrir_fora
 from .conversa import Conversas
 from .ias import Ias, OpenRouter
 from .obra import Obras
@@ -48,14 +44,6 @@ def _lista(valor) -> list[str]:
     if not isinstance(valor, list) or not all(isinstance(v, str) for v in valor):
         raise ValueError("Lista inválida.")
     return valor
-
-
-def _abrir_pasta(pasta: Path) -> None:
-    """Abre no gerenciador de arquivos. O caminho vem do NEXUS, nunca da tela."""
-    if os.name == "nt":
-        os.startfile(pasta)  # noqa: S606
-    else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(pasta)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def handler(storage, vault=None, **opcoes):
@@ -116,7 +104,10 @@ def handler(storage, vault=None, **opcoes):
             conexao = ias.pegar(str(d.get("ia")))
             if isinstance(conexao, OpenRouter):
                 endereco = conexao.pedir_login(casa)
-                webbrowser.open(endereco)
+                try:
+                    abrir_fora(endereco)
+                except OSError:
+                    pass  # a tela mostra o endereço para clicar
                 return {"ok": True, "endereco": endereco}
             conexao.entrar()
             return {"ok": True}
@@ -147,11 +138,11 @@ def handler(storage, vault=None, **opcoes):
             if rota == "obra-planejar":
                 return {"obra": obras.planejar(conversas(caderno), slug, str(d.get("texto") or ""), _lista(d.get("quais")), str(d.get("junta") or ""), d.get("do_zero") is True)}
             if rota == "obra-construir":
-                return {"obra": obras.construir(slug)}
+                return {"obra": obras.construir(slug, _lista(d.get("quais")), str(d.get("junta") or ""))}
             if rota == "obra-parar":
                 return obras.parar(slug)
             if rota == "obra-pasta":
-                _abrir_pasta(obras.pasta(slug))
+                abrir_fora(str(obras.pasta(slug)))
                 return {"ok": True}
         if rota == "apressar":
             return conversas(caderno).apressar(slug, str(d.get("id") or ""))
