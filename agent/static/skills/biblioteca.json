@@ -1,0 +1,557 @@
+{
+ "grupos": {
+  "programacao": "Programação",
+  "arquitetura": "Arquitetura",
+  "nuvem": "Nuvem",
+  "redes": "Redes",
+  "automacao": "Automação",
+  "cyber": "Cyber e conformidade",
+  "aprendizado": "Aprendizado",
+  "tela": "Tela e texto",
+  "projeto": "Planejar e entregar"
+ },
+ "skills": [
+  {
+   "id": "tdd",
+   "grupo": "programacao",
+   "titulo": "Teste primeiro",
+   "serve": "Escreve o teste, vê falhar e só então o código.",
+   "autor": "Matt Pocock",
+   "licenca": "MIT",
+   "fonte": "https://github.com/mattpocock/skills/blob/688f28b1ff/skills/engineering/tdd/SKILL.md",
+   "apoio": [
+    "tests.md",
+    "mocking.md"
+   ]
+  },
+  {
+   "id": "systematic-debugging",
+   "grupo": "programacao",
+   "titulo": "Achar a causa do bug",
+   "serve": "Procura a origem antes de propor conserto.",
+   "autor": "Superpowers",
+   "licenca": "MIT",
+   "fonte": "https://github.com/obra/superpowers/blob/522986dabe/skills/systematic-debugging/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "code-review",
+   "grupo": "programacao",
+   "titulo": "Revisão de código",
+   "serve": "O roteiro de revisão dos engenheiros da Sentry.",
+   "autor": "Sentry",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/getsentry/skills/blob/6bc9c0e697/skills/code-review/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "code-simplifier",
+   "grupo": "programacao",
+   "titulo": "Simplificar código",
+   "serve": "Deixa mais claro sem mudar o que faz.",
+   "autor": "Sentry",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/getsentry/skills/blob/6bc9c0e697/skills/code-simplifier/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "java-springboot",
+   "grupo": "programacao",
+   "titulo": "Spring Boot",
+   "serve": "Camadas, injeção, API REST e dados.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/java-springboot/SKILL.md",
+   "apoio": [
+    "references/rest-api.md"
+   ]
+  },
+  {
+   "id": "java-junit",
+   "grupo": "programacao",
+   "titulo": "Testes em Java",
+   "serve": "JUnit: nomes, parâmetros e isolamento.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/java-junit/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "react-best-practices",
+   "grupo": "programacao",
+   "titulo": "React e Next.js",
+   "serve": "As regras de desempenho da engenharia da Vercel.",
+   "autor": "Vercel",
+   "licenca": "MIT",
+   "fonte": "https://github.com/vercel-labs/agent-skills/blob/18e8440f8e/skills/react-best-practices/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "supabase-postgres-best-practices",
+   "grupo": "programacao",
+   "titulo": "Postgres",
+   "serve": "Índice, tipo de dado, paginação e trava.",
+   "autor": "Supabase",
+   "licenca": "MIT",
+   "fonte": "https://github.com/supabase/agent-skills/blob/c9be0e931b/skills/supabase-postgres-best-practices/SKILL.md",
+   "apoio": [
+    "references/query-missing-indexes.md",
+    "references/query-composite-indexes.md",
+    "references/query-index-types.md",
+    "references/schema-data-types.md",
+    "references/schema-foreign-key-indexes.md",
+    "references/schema-primary-keys.md",
+    "references/schema-constraints.md",
+    "references/data-n-plus-one.md",
+    "references/data-pagination.md",
+    "references/data-upsert.md",
+    "references/lock-short-transactions.md",
+    "references/security-rls-basics.md",
+    "references/conn-pooling.md"
+   ]
+  },
+  {
+   "id": "sql-code-review",
+   "grupo": "programacao",
+   "titulo": "Revisão de SQL",
+   "serve": "Segurança, velocidade e clareza da consulta.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/sql-code-review/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "documentation-writer",
+   "grupo": "programacao",
+   "titulo": "Documentação",
+   "serve": "Tutorial, guia, referência ou explicação, cada um no seu lugar.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/documentation-writer/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "architecture-patterns",
+   "grupo": "arquitetura",
+   "titulo": "Padrões de arquitetura",
+   "serve": "Camadas limpas, portas e adaptadores e DDD.",
+   "autor": "Seth Hobson",
+   "licenca": "MIT",
+   "fonte": "https://github.com/wshobson/agents/blob/a8f1fd3294/plugins/backend-development/skills/architecture-patterns/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "codebase-design",
+   "grupo": "arquitetura",
+   "titulo": "Desenho do código",
+   "serve": "Módulos com pouca porta de entrada e muito por dentro.",
+   "autor": "Matt Pocock",
+   "licenca": "MIT",
+   "fonte": "https://github.com/mattpocock/skills/blob/688f28b1ff/skills/engineering/codebase-design/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "api-and-interface-design",
+   "grupo": "arquitetura",
+   "titulo": "API bem desenhada",
+   "serve": "Contrato, erro, versão e validação.",
+   "autor": "Addy Osmani",
+   "licenca": "MIT",
+   "fonte": "https://github.com/addyosmani/agent-skills/blob/702dac3bb2/skills/api-and-interface-design/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "microservices-patterns",
+   "grupo": "arquitetura",
+   "titulo": "Microsserviços",
+   "serve": "Onde separar, como conversar e o que fazer quando um cai.",
+   "autor": "Seth Hobson",
+   "licenca": "MIT",
+   "fonte": "https://github.com/wshobson/agents/blob/a8f1fd3294/plugins/backend-development/skills/microservices-patterns/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "architecture",
+   "grupo": "arquitetura",
+   "titulo": "Registrar a decisão",
+   "serve": "Opções, troca e motivo, no formato ADR.",
+   "autor": "Anthropic",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/anthropics/knowledge-work-plugins/blob/cda82fc853/engineering/skills/architecture/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "aws-well-architected-review",
+   "grupo": "nuvem",
+   "titulo": "AWS bem arquitetada",
+   "serve": "Os seis pilares, item por item.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/aws-well-architected-review/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "aws-iam",
+   "grupo": "nuvem",
+   "titulo": "Permissões na AWS",
+   "serve": "IAM: os erros que as IAs mais cometem.",
+   "autor": "AWS",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/aws/agent-toolkit-for-aws/blob/854f7d923d/skills/core-skills/aws-iam/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "cost-optimization",
+   "grupo": "nuvem",
+   "titulo": "Custo na nuvem",
+   "serve": "Tamanho certo, reserva, alerta e etiqueta.",
+   "autor": "Seth Hobson",
+   "licenca": "MIT",
+   "fonte": "https://github.com/wshobson/agents/blob/a8f1fd3294/plugins/cloud-infrastructure/skills/cost-optimization/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "terraform-style-guide",
+   "grupo": "nuvem",
+   "titulo": "Terraform",
+   "serve": "O guia de estilo da própria HashiCorp.",
+   "autor": "HashiCorp",
+   "licenca": "MPL-2.0",
+   "fonte": "https://github.com/hashicorp/agent-skills/blob/5e30fa5c86/plugins/terraform/skills/terraform-style-guide/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "multi-stage-dockerfile",
+   "grupo": "nuvem",
+   "titulo": "Docker",
+   "serve": "Imagem menor, em etapas e sem root.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/multi-stage-dockerfile/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "k8s-manifest-generator",
+   "grupo": "nuvem",
+   "titulo": "Kubernetes",
+   "serve": "Manifesto com limite, checagem e segurança.",
+   "autor": "Seth Hobson",
+   "licenca": "MIT",
+   "fonte": "https://github.com/wshobson/agents/blob/a8f1fd3294/plugins/kubernetes-operations/skills/k8s-manifest-generator/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "network-engineer",
+   "grupo": "redes",
+   "titulo": "Engenheiro de redes",
+   "serve": "Cisco, Juniper e Palo Alto: VLAN, OSPF, BGP e NAT, com volta atrás.",
+   "autor": "Agency Agents",
+   "licenca": "MIT",
+   "fonte": "https://github.com/msitarzewski/agency-agents/blob/b279797b8f/engineering/engineering-network-engineer.md",
+   "apoio": []
+  },
+  {
+   "id": "cisco-network-ops",
+   "grupo": "redes",
+   "titulo": "Mudança em rede Cisco",
+   "serve": "Risco, evidência, validação e retorno antes de mexer.",
+   "autor": "Cisco Network Ops",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/olandodeflexy/cisco-network-ops-skill/blob/628ace118d/skills/cisco-network-ops/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "wireguard",
+   "grupo": "redes",
+   "titulo": "VPN com WireGuard",
+   "serve": "Servidor, clientes, túnel entre filiais e DNS.",
+   "autor": "Terminal Skills",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/TerminalSkills/skills/blob/7e76370418/skills/wireguard/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "zabbix",
+   "grupo": "automacao",
+   "titulo": "Zabbix",
+   "serve": "Template, item, gatilho, descoberta e API. Versões 7.0 e 7.4.",
+   "autor": "Terminal Skills",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/TerminalSkills/skills/blob/7e76370418/skills/zabbix/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "promql",
+   "grupo": "automacao",
+   "titulo": "Prometheus e Grafana",
+   "serve": "Consultas PromQL que não mentem.",
+   "autor": "Grafana",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/grafana/skills/blob/8fb72a5279/skills/grafana-core/promql/SKILL.md",
+   "apoio": [
+    "references/patterns.md"
+   ]
+  },
+  {
+   "id": "ansible",
+   "grupo": "automacao",
+   "titulo": "Ansible",
+   "serve": "Inventário, playbook, papel, cofre e troca em lotes.",
+   "autor": "Terminal Skills",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/TerminalSkills/skills/blob/7e76370418/skills/ansible/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "n8n",
+   "grupo": "automacao",
+   "titulo": "n8n",
+   "serve": "Fluxos com webhook, agenda e código.",
+   "autor": "Terminal Skills",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/TerminalSkills/skills/blob/7e76370418/skills/n8n/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "github-actions-hardening",
+   "grupo": "automacao",
+   "titulo": "GitHub Actions seguro",
+   "serve": "Fecha as brechas do CI.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/github-actions-hardening/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "bash-defensive-patterns",
+   "grupo": "automacao",
+   "titulo": "Script em Bash",
+   "serve": "Que para no erro e pode rodar duas vezes.",
+   "autor": "Seth Hobson",
+   "licenca": "MIT",
+   "fonte": "https://github.com/wshobson/agents/blob/a8f1fd3294/plugins/shell-scripting/skills/bash-defensive-patterns/SKILL.md",
+   "apoio": [
+    "references/details.md"
+   ]
+  },
+  {
+   "id": "security-and-hardening",
+   "grupo": "cyber",
+   "titulo": "Código seguro",
+   "serve": "Entrada, login, segredo e dependência, já na hora de escrever.",
+   "autor": "Addy Osmani",
+   "licenca": "MIT",
+   "fonte": "https://github.com/addyosmani/agent-skills/blob/702dac3bb2/skills/security-and-hardening/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "security-review",
+   "grupo": "cyber",
+   "titulo": "Revisão de segurança",
+   "serve": "Procura falha que dá para explorar no código.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/security-review/SKILL.md",
+   "apoio": [
+    "references/vuln-categories.md"
+   ]
+  },
+  {
+   "id": "security-threat-model",
+   "grupo": "cyber",
+   "titulo": "Modelo de ameaças",
+   "serve": "Quem ataca, por onde e o que proteger primeiro.",
+   "autor": "OpenAI",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/openai/skills/blob/49f948faa9/skills/.curated/security-threat-model/SKILL.md",
+   "apoio": [
+    "references/security-controls-and-assets.md"
+   ]
+  },
+  {
+   "id": "spring-security",
+   "grupo": "cyber",
+   "titulo": "Spring Security",
+   "serve": "Login, JWT, CSRF, CORS e senha.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/spring-security/SKILL.md",
+   "apoio": [
+    "references/csrf-cors-sessions-headers.md",
+    "references/oauth2-resource-server-jwt.md",
+    "references/password-encoding.md",
+    "references/review-checklist.md"
+   ]
+  },
+  {
+   "id": "triaging-security-incident",
+   "grupo": "cyber",
+   "titulo": "Triagem de incidente",
+   "serve": "Classifica o alerta, dá prioridade e diz para quem vai.",
+   "autor": "Mahipal",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/mukul975/Anthropic-Cybersecurity-Skills/blob/87435c9b13/skills/triaging-security-incident/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "lgpd-no-codigo",
+   "grupo": "cyber",
+   "titulo": "LGPD no código",
+   "serve": "Dado pessoal no Brasil: coleta, direitos, prazo e vazamento.",
+   "autor": "NEXUS",
+   "licenca": "",
+   "fonte": "",
+   "apoio": []
+  },
+  {
+   "id": "compliance-check",
+   "grupo": "cyber",
+   "titulo": "Leis de privacidade",
+   "serve": "GDPR, CCPA e contrato com fornecedor de dados.",
+   "autor": "Anthropic",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/anthropics/knowledge-work-plugins/blob/cda82fc853/legal/skills/compliance-check/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "prova-e-certificacao",
+   "grupo": "aprendizado",
+   "titulo": "Prova e certificação",
+   "serve": "Ensina um assunto por vez, faz questão e corrige.",
+   "autor": "NEXUS",
+   "licenca": "",
+   "fonte": "",
+   "apoio": []
+  },
+  {
+   "id": "mentoring-juniors",
+   "grupo": "aprendizado",
+   "titulo": "Mentor de programação",
+   "serve": "Guia com perguntas em vez de dar a resposta.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/mentoring-juniors/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "teach",
+   "grupo": "aprendizado",
+   "titulo": "Aulas curtas",
+   "serve": "Monta uma trilha pelo seu objetivo e puxa pela memória.",
+   "autor": "Matt Pocock",
+   "licenca": "MIT",
+   "fonte": "https://github.com/mattpocock/skills/blob/688f28b1ff/skills/productivity/teach/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "comment-code-generate-a-tutorial",
+   "grupo": "aprendizado",
+   "titulo": "Código vira tutorial",
+   "serve": "Comenta o código e escreve o passo a passo.",
+   "autor": "GitHub",
+   "licenca": "MIT",
+   "fonte": "https://github.com/github/awesome-copilot/blob/72b50b3a8e/skills/comment-code-generate-a-tutorial/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "frontend-design",
+   "grupo": "tela",
+   "titulo": "Design de tela",
+   "serve": "Direção visual própria, sem cara de modelo pronto.",
+   "autor": "Anthropic",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/anthropics/skills/blob/719bc4d770/skills/frontend-design/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "web-interface-guidelines",
+   "grupo": "tela",
+   "titulo": "Regras de interface",
+   "serve": "Foco, formulário, animação e toque, item por item.",
+   "autor": "Vercel",
+   "licenca": "MIT",
+   "fonte": "https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f9136/command.md",
+   "apoio": []
+  },
+  {
+   "id": "accessibility-engineering",
+   "grupo": "tela",
+   "titulo": "Acessibilidade",
+   "serve": "Teclado, leitor de tela e contraste.",
+   "autor": "Addy Osmani",
+   "licenca": "MIT",
+   "fonte": "https://github.com/addyosmani/agent-skills/blob/702dac3bb2/skills/accessibility-engineering/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "ux-copy",
+   "grupo": "tela",
+   "titulo": "Textos da tela",
+   "serve": "Botão, erro e tela vazia que ajudam a pessoa.",
+   "autor": "Anthropic",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/anthropics/knowledge-work-plugins/blob/cda82fc853/design/skills/ux-copy/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "copywriting",
+   "grupo": "tela",
+   "titulo": "Texto de venda",
+   "serve": "Página que explica e convence.",
+   "autor": "Corey Haines",
+   "licenca": "MIT",
+   "fonte": "https://github.com/coreyhaines31/marketingskills/blob/52e78c716a/skills/copywriting/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "seo-audit",
+   "grupo": "tela",
+   "titulo": "SEO",
+   "serve": "O que impede o site de aparecer na busca.",
+   "autor": "Corey Haines",
+   "licenca": "MIT",
+   "fonte": "https://github.com/coreyhaines31/marketingskills/blob/52e78c716a/skills/seo-audit/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "humanizer",
+   "grupo": "tela",
+   "titulo": "Tirar a cara de IA",
+   "serve": "Corta os vícios de texto gerado.",
+   "autor": "Siqi Chen",
+   "licenca": "MIT",
+   "fonte": "https://github.com/blader/humanizer/blob/772ddef05e/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "grilling",
+   "grupo": "projeto",
+   "titulo": "Me questione antes",
+   "serve": "Faz as perguntas difíceis antes de começar.",
+   "autor": "Matt Pocock",
+   "licenca": "MIT",
+   "fonte": "https://github.com/mattpocock/skills/blob/688f28b1ff/skills/productivity/grilling/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "deploy-checklist",
+   "grupo": "projeto",
+   "titulo": "Antes de publicar",
+   "serve": "Lista do que conferir antes do deploy.",
+   "autor": "Anthropic",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/anthropics/knowledge-work-plugins/blob/cda82fc853/engineering/skills/deploy-checklist/SKILL.md",
+   "apoio": []
+  },
+  {
+   "id": "incident-response",
+   "grupo": "projeto",
+   "titulo": "Caiu em produção",
+   "serve": "Gravidade, avisos e relatório sem culpado.",
+   "autor": "Anthropic",
+   "licenca": "Apache-2.0",
+   "fonte": "https://github.com/anthropics/knowledge-work-plugins/blob/cda82fc853/engineering/skills/incident-response/SKILL.md",
+   "apoio": []
+  }
+ ]
+}

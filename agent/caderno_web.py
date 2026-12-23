@@ -22,6 +22,8 @@ from .conexoes import Falha, Resposta, abrir_fora
 from .conversa import Conversas
 from .ias import Ias, OpenRouter
 from .obra import Obras
+from .previa import Previas
+from .skills import ver as ver_skill
 
 PAGINA = Path(__file__).resolve().parent / "static" / "caderno.html"
 REDE = PAGINA.with_name("rede.js")
@@ -55,6 +57,7 @@ def handler(storage, vault=None, **opcoes):
     trava = threading.Lock()
     ias = Ias(storage.data_dir)
     obras = Obras(storage.data_dir / "obras", ias)
+    previas = Previas(obras)
 
     def conversas(caderno: Caderno) -> Conversas:
         return Conversas(caderno, andando, trava, ias)
@@ -66,6 +69,10 @@ def handler(storage, vault=None, **opcoes):
             return {"notas": caderno.notas(q.get("projeto", ""))}
         if rota == "resumo":
             return {"texto": caderno.resumo(q.get("projeto", ""))}
+        if rota == "skills":
+            return caderno.skills.lista(caderno._projeto(q.get("projeto", ""))["slug"])
+        if rota == "skill":
+            return ver_skill(q.get("id", ""))
         if rota == "ias":
             return {"ias": ias.situacao()}
         if rota == "conversas":
@@ -87,9 +94,12 @@ def handler(storage, vault=None, **opcoes):
             conversa = conversas(caderno)
             for item in conversa.lista(slug):
                 conversa.apagar(slug, item["id"])
+            previas.fechar(slug)
             obras.tirar(slug, lixeira / "construcoes")
             caderno.apagar_projeto(slug, lixeira)
             return {"ok": True}
+        if rota == "skills":
+            return {"ligadas": caderno.skills.ligar(caderno._projeto(slug)["slug"], _lista(d.get("ids")))}
         if rota == "guardar":
             if d.get("conferir"):
                 parecidas = caderno.parecidas(slug, str(d.get("tipo")), str(d.get("texto") or ""))
@@ -151,6 +161,8 @@ def handler(storage, vault=None, **opcoes):
                 return {"obra": obras.construir(slug, _lista(d.get("quais")), str(d.get("junta") or ""))}
             if rota == "obra-parar":
                 return obras.parar(slug)
+            if rota == "obra-previa":
+                return {"endereco": previas.abrir(slug)}
             if rota == "obra-pasta":
                 abrir_fora(str(obras.pasta(slug)))
                 return {"ok": True}
@@ -204,7 +216,8 @@ def handler(storage, vault=None, **opcoes):
                 return super().do_GET()
             if url.path == "/":
                 if self._local():
-                    self._send(PAGINA.read_text(encoding="utf-8").replace("__CODIGO__", codigo).encode(), "text/html; charset=utf-8")
+                    self._send(PAGINA.read_text(encoding="utf-8").replace("__CODIGO__", codigo).encode(), "text/html; charset=utf-8",
+                               regras="; frame-src http://127.0.0.1:*")  # a prévia do site construído
                 return None
             if url.path == "/assets/rede.js":
                 if self._local():

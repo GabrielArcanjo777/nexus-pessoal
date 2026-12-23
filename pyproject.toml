@@ -40,6 +40,7 @@ include = ["agent", "agent.*"]
 agent = ["graph_template.html"]
 "agent.static" = ["*.jpg", "*.html", "*.js"]
 "agent.static.fonts" = ["*.woff2"]
+"agent.static.skills" = ["*.md", "*.json", "*.txt"]
 
 [tool.ruff]
 target-version = "py311"

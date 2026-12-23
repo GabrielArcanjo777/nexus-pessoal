@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from agent import desktop
+from agent import caderno, desktop
 from agent.caderno import Caderno, extrair, ler_conversas, sugerir_da_conversa
 
 NOTAS = [
@@ -47,6 +47,7 @@ class ContextoTest(Base):
         projeto = self.caderno.criar_projeto("Loja da Ana")
         self.assertEqual((projeto["nome"], projeto["notas"], projeto["abertas"]), ("Loja da Ana", 0, 0))
 
+    @mock.patch.object(caderno, "PROJETO_PEQUENO", 0)
     def test_leva_o_assunto_primeiro_e_as_decisoes_sempre(self):
         slug, notas = self.loja()
         contexto = self.caderno.montar(slug, "como cobrar o cliente")
@@ -56,17 +57,28 @@ class ContextoTest(Base):
         self.assertNotIn("rosa", contexto["texto"])
         self.assertLess(contexto["tokens"], contexto["tokens_tudo"])
 
+    @mock.patch.object(caderno, "PROJETO_PEQUENO", 0)
     def test_a_escolha_da_pessoa_vale_mais_que_a_busca(self):
         slug, notas = self.loja()
         contexto = self.caderno.montar(slug, "como cobrar o cliente", com=[notas[4]["id"]], sem=[notas[0]["id"], notas[1]["id"]])
         self.assertEqual([n["id"] for n in contexto["escolhidas"]], [notas[4]["id"]])
 
+    @mock.patch.object(caderno, "PROJETO_PEQUENO", 0)
     def test_entende_verbo_conjugado(self):
         slug = self.caderno.criar_projeto("Loja")["slug"]
         sinal = self.caderno.guardar(slug, "informacao", "Sinal de 50%, no Pix.")["id"]
         foto = self.caderno.guardar(slug, "tarefa", "Pôr foto dos bolos no cardápio.")["id"]
         for pedido, certa in (("Como eu cobro a encomenda?", sinal), ("O cliente pagou, e agora?", sinal), ("Escreve a cobrança", sinal), ("Tirei as fotos", foto)):
             self.assertEqual([n["id"] for n in self.caderno.montar(slug, pedido)["escolhidas"]], [certa], pedido)
+
+    def test_projeto_pequeno_leva_tudo_menos_tarefa_de_outro_assunto(self):
+        """Achado na medição da memória: a busca não ligava "que horários" a "abre às 7h"."""
+        slug = self.caderno.criar_projeto("Clínica")["slug"]
+        for tipo, texto in (("informacao", "A clínica abre às 7h e para das 12h às 13h30."), ("decisao", "Não atendemos quarta-feira à tarde."), ("tarefa", "Renovar o alvará.")):
+            self.caderno.guardar(slug, tipo, texto)
+        texto = self.caderno.montar(slug, "Que horários de sessão eu ofereço numa quarta-feira?")["texto"]
+        self.assertIn("abre às 7h", texto)
+        self.assertNotIn("alvará", texto)
 
     def test_muitas_decisoes_tem_teto_e_as_do_assunto_vem_antes(self):
         slug = self.caderno.criar_projeto("Grande")["slug"]
@@ -77,6 +89,7 @@ class ContextoTest(Base):
         self.assertEqual(contexto["escolhidas"][0]["id"], sinal)
         self.assertLess(contexto["tokens"], 1200)
 
+    @mock.patch.object(caderno, "PROJETO_PEQUENO", 0)
     def test_sem_nada_do_assunto_leva_as_decisoes(self):
         slug, notas = self.loja()
         escolhidas = {n["id"] for n in self.caderno.montar(slug, "xyz")["escolhidas"]}

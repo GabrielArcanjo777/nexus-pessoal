@@ -28,7 +28,8 @@ contexto. Veja [`docs/AGENT_ORIENTED_PROJECT.md`](docs/AGENT_ORIENTED_PROJECT.md
   `agent/caderno_web.py` as rotas. IA nova que fala o formato da OpenAI é uma entrada em
   `_por_api()`, uma cor em `rede.js` e um nome na tela; um teste confere os três.
   `agent/obra.py` é o modo Construir: `ler_plano` garante uma dona por arquivo, `_repartir`
-  entrega as partes para as IAs livres e `conferir_arquivos` confere sem executar. Tudo fica
+  entrega as partes para as IAs livres e `conferir_arquivos` confere sem executar. `agent/previa.py`
+  serve o site pronto em outra porta, que para o navegador é outro site, e devolve só os erros. Tudo fica
   em `obras/<slug>/vN/`, fora do banco; projeto apagado leva essa pasta para `lixeira/`. Conversa fica em `caderno/<slug>`, fora do
   escopo do projeto, para não entrar na busca de anotações.
 - **`agent/context_core.py` — `ContextPort`.** Interface interna estável sobre

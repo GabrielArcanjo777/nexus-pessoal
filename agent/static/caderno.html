@@ -104,6 +104,33 @@ label { display: block; font-weight: 600; margin-bottom: 4px; }
 .cabeca { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
 .cabeca .miudo { flex: none; margin: 0; font-weight: 400; }
 .botao.perigo { background: var(--erro); }
+#previa { width: min(1240px, 96vw); max-width: none; height: 94vh; max-height: none; padding: 18px; }
+#previa[open] { display: flex; flex-direction: column; }
+#previa iframe { display: block; flex: 1; width: 100%; min-height: 0; margin-top: 14px; border: 1px solid var(--linha); background: #fff; }
+#previa-erros ul { max-height: 18vh; overflow: auto; margin: 4px 0 12px; padding-left: 20px; overflow-wrap: anywhere; }
+#previa-erros p { margin: 14px 0 0; }
+.usando { display: flex; align-items: center; gap: 6px 14px; margin: 12px 0; }
+.usando .botao { flex: none; }
+.usando span { color: var(--apagado); }
+#skills[open] { display: flex; flex-direction: column; width: min(960px, 94vw); height: min(800px, 88vh); }
+.estante { flex: 1; min-height: 0; display: grid; grid-template-columns: 256px minmax(0, 1fr); gap: 26px; margin-top: 18px; }
+.areas { min-height: 0; margin: 0; padding: 0; border: 0; overflow: auto; }
+.areas label { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin: 0; padding: 0 12px; border-left: 3px solid var(--linha); font-weight: 400; cursor: pointer; }
+.areas label:hover { background: var(--lilas); }
+.areas label:has(:checked) { border-color: var(--ameixa); background: var(--lilas); font-weight: 600; }
+.areas label:has(:focus-visible) { outline: 3px solid var(--fio); outline-offset: -3px; }
+.areas input { position: absolute; opacity: 0; }
+.areas b { white-space: nowrap; font-weight: 600; font-size: .875rem; }
+#skills-area { display: none; }
+#skills .escolhas { min-height: 0; margin: 0; overflow: auto; padding-right: 8px; }
+#skills .escolhas li:first-child { border-top: 0; }
+#skills .escolhas li { border-top: 1px solid var(--linha); padding-bottom: 8px; }
+#skills .escolhas label { border: 0; }
+#skills details { margin-left: 36px; }
+#skills summary { min-height: 32px; cursor: pointer; }
+#skills summary::marker { color: var(--fio); }
+#skills pre { max-height: 46vh; overflow: auto; margin: 6px 0 10px; padding: 14px; background: var(--lilas); font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+#skills .conta { margin: 12px 0 0; }
 .curta { width: min(460px, 94vw); }
 .miudo:hover { text-decoration-thickness: 2px; }
 .com-conversa #pedir { position: sticky; bottom: -40px; margin: 0 -26px -40px; padding: 14px 26px 22px; background: var(--lilas); border-top: 1px solid var(--linha); }
@@ -192,6 +219,10 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
 
 @media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr); } .mesa { position: static; height: auto; order: -1; } .com-conversa #pedir { position: static; } }
 @media (max-width: 720px) {
+  .estante { display: flex; flex-direction: column; gap: 10px; }
+  .areas { display: none; }
+  #skills-area { display: block; flex: none; }
+  #skills .escolhas { flex: 1; }
   body { display: block; }
   aside { position: static; height: auto; padding: 14px; }
   .marca { padding-bottom: 6px; }
@@ -237,6 +268,24 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
   <p class="erro" id="importar-erro" role="alert"></p>
   <div id="importar-lista"></div>
   <div class="linha"><button class="botao leve" id="fechar">Fechar</button></div>
+</dialog>
+
+<dialog id="skills" class="larga" aria-labelledby="skills-titulo">
+  <div class="cabeca"><h2 id="skills-titulo">Skills</h2><button type="button" class="botao" id="skills-pronto">Pronto</button></div>
+  <p class="sobre">Guias de empresas e devs conhecidos. O que você ligar vale para todas as IAs neste projeto.</p>
+  <div class="estante">
+    <fieldset class="areas" id="skills-grupos" aria-label="Área"></fieldset>
+    <select id="skills-area" aria-label="Área"></select>
+    <ul class="escolhas" id="skills-lista"></ul>
+  </div>
+  <p class="erro" id="skills-erro" role="alert"></p>
+  <p class="conta" id="skills-conta" role="status"></p>
+</dialog>
+
+<dialog id="previa" aria-labelledby="previa-titulo">
+  <div class="cabeca"><h2 id="previa-titulo"></h2><button type="button" class="botao leve" id="previa-fechar">Fechar</button></div>
+  <iframe id="previa-tela" title="Site construído" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
+  <div id="previa-erros" role="status" hidden><p>Deu erro ao rodar:</p><ul></ul><button type="button" class="botao" id="previa-conserto">Pedir conserto</button></div>
 </dialog>
 
 <dialog id="apagar" class="curta" aria-labelledby="apagar-titulo">
@@ -306,6 +355,7 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
     <form id="pedir">
       <h2><label for="pedido">O que você quer fazer agora?</label></h2>
       <fieldset class="ias" id="ias" aria-label="Quem responde"></fieldset>
+      <div class="usando"><button type="button" class="botao leve" id="abrir-skills">Skills</button><span id="usando"></span></div>
       <div class="juntas" id="juntas" hidden></div>
       <div class="ligar" id="ligar" hidden></div>
       <div id="escrever">
@@ -420,6 +470,8 @@ async function abrir(projeto) {
   });
   for (const botao of $("modos").children) botao.onclick = () => { lembrar(botao.dataset.modo, "modo"); trocarModo(botao.dataset.modo); };
   $("apagar-projeto").onclick = perguntarSeApaga;
+  $("abrir-skills").onclick = abrirSkills;
+  verSkills().catch(() => {});
   $("copiar").onclick = copiar;
   $("baixar").onclick = baixar;
   desenharIas();
@@ -671,6 +723,7 @@ async function trocarModelo(modelo) {
   catch (falha) { erroDoPedido().textContent = falha.message; }
 }
 async function escolherIas() {
+  if (!Object.keys(ias).length) try { await verIas(); } catch (falha) { erroDoPedido().textContent = falha.message; return; }
   $("escolher-erro").textContent = "";
   $("escolhas").replaceChildren(...Object.values(ias).map((ia) => {
     const marca = el("input", { type: "checkbox", checked: ia.ligada });
@@ -847,7 +900,8 @@ function desenharObra() {
   if (estado === "plano") fim.append(botao("Construir", construir));
   if (estado === "parada") fim.append(botao("Continuar", construir));
   if (arquivos.length && !ANDANDO.has(estado) && estado !== "plano") fim.append(
-    botao("Abrir a pasta", () => pedir("obra-pasta", { projeto: atual.slug }), estado === "pronta" ? "botao" : "botao leve"), botao("Baixar ZIP", baixarObra, "botao leve"));
+    obra.pagina ? botao("Ver funcionando", abrirPrevia, estado === "pronta" ? "botao" : "botao leve") : "",
+    botao("Abrir a pasta", () => pedir("obra-pasta", { projeto: atual.slug }), estado === "pronta" && !obra.pagina ? "botao" : "botao leve"), botao("Baixar ZIP", baixarObra, "botao leve"));
   const lista = el("ul", { className: "arquivos" }, ...arquivos.map((a) => {
     const texto = el("pre", { tabIndex: 0 }), dobra = el("details", { open: abertos.has(a.caminho) }, el("summary", {}, a.caminho), texto);
     dobra.dataset.caminho = a.caminho;
@@ -860,6 +914,22 @@ function desenharObra() {
     erro ? el("p", { className: "erro", style: "margin:0 0 12px" }, erro) : "", ...(estado === "pronta" || ANDANDO.has(estado) ? saiu : []),
     problemas.length && estado === "pronta" ? el("div", {}, el("p", {}, "Ainda não encaixa:"), el("ul", {}, ...problemas.map((q) => el("li", {}, `${q.arquivo}: ${q.o_que}`)))) : "",
     el("ol", { className: "conversa" }, ...itens), fim, arquivos.length && estado !== "plano" ? lista : "");
+}
+/** O site roda em outra porta: não alcança esta página. O que chega dele é só texto de erro. */
+async function abrirPrevia() {
+  const tela = $("previa"), quadro = $("previa-tela"), aviso = $("previa-erros"), erros = new Set();
+  const endereco = new URL((await pedir("obra-previa", { projeto: atual.slug })).endereco);
+  const ouvir = (e) => {
+    if (e.source !== quadro.contentWindow || e.origin !== endereco.origin || e.data?.nexus !== "erro" || erros.size >= 8) return;
+    erros.add(String(e.data.texto).slice(0, 300));
+    aviso.hidden = false; aviso.querySelector("ul").replaceChildren(...[...erros].map((t) => el("li", {}, t)));
+  };
+  $("previa-titulo").textContent = atual.nome; aviso.hidden = true;
+  addEventListener("message", ouvir);
+  tela.onclose = () => { removeEventListener("message", ouvir); quadro.src = "about:blank"; };
+  $("previa-fechar").onclick = () => tela.close();
+  $("previa-conserto").onclick = () => { tela.close(); $("pedido").value = "Conserte o que dá erro ao abrir:\n" + [...erros].join("\n"); setTimeout(() => $("pedido").focus()); };
+  quadro.src = endereco.href; tela.showModal();
 }
 async function baixarObra() {
   const resposta = await fetch("/api/caderno/obra.zip?projeto=" + encodeURIComponent(atual.slug));
@@ -975,7 +1045,8 @@ function trabalhando({ partes, junta }) {
 }
 function minha(m) {
   const li = el("li", { className: "eu" }, el("div", { className: "fala" }, m.conferir ? "Confira a última resposta." : m.texto));
-  if (m.notas.length) li.append(el("small", {}, m.notas.length === 1 ? "com 1 anotação" : `com ${m.notas.length} anotações`));
+  const foiJunto = [...(m.notas.length ? [m.notas.length === 1 ? "1 anotação" : `${m.notas.length} anotações`] : []), ...m.skills];
+  if (foiJunto.length) li.append(el("small", {}, "com " + foiJunto.join(", ").replace(/, ([^,]*)$/, " e $1")));
   return li;
 }
 function dela(m, outra) {
@@ -1096,6 +1167,53 @@ function mostrarSugestoes(onde, lista, origem, depois) {
 }
 
 /* ------------------------------------------------------------- importar */
+/* --------------------------------------------------------------- skills */
+let biblioteca = null, grupoAberto = "";
+const ligadasNaTela = () => biblioteca.ligadas.map((id) => biblioteca.skills.find((s) => s.id === id));
+async function verSkills() {
+  const slug = atual.slug, lida = await pedir("skills?projeto=" + encodeURIComponent(slug));
+  if (atual?.slug !== slug) return;
+  biblioteca = lida; $("usando").textContent = ligadasNaTela().map((s) => s.titulo).join(", ");
+}
+async function abrirSkills() {
+  $("skills-erro").textContent = "";
+  try { await verSkills(); } catch (falha) { erroDoPedido().textContent = falha.message; return; }
+  grupoAberto = ligadasNaTela()[0]?.grupo ?? (biblioteca.grupos[grupoAberto] ? grupoAberto : Object.keys(biblioteca.grupos)[0]);
+  desenharSkills(); $("skills").showModal(); $("skills-lista").scrollTop = 0;
+}
+function desenharSkills() {
+  const { grupos, skills, ligadas, maximo } = biblioteca;
+  const abrir = (id) => { grupoAberto = id; desenharSkills(); $("skills-lista").scrollTop = 0; };
+  const areas = Object.entries(grupos).map(([id, nome]) => [id, nome, skills.filter((s) => s.grupo === id && ligadas.includes(s.id)).length]);
+  $("skills-grupos").replaceChildren(...areas.map(([id, nome, quantas]) => el("label", {},
+    el("input", { type: "radio", name: "grupo", value: id, checked: id === grupoAberto, onchange: () => { abrir(id); document.querySelector("[name=grupo]:checked").focus(); } }),
+    nome, ...(quantas ? [el("b", {}, quantas === 1 ? "1 ligada" : `${quantas} ligadas`)] : []))));
+  $("skills-area").replaceChildren(...areas.map(([id, nome, quantas]) => el("option", { value: id, selected: id === grupoAberto }, nome + (quantas ? ` (${quantas})` : ""))));
+  $("skills-area").onchange = () => abrir($("skills-area").value);
+  $("skills-lista").replaceChildren(...skills.filter((s) => s.grupo === grupoAberto).map((s) => {
+    const marca = el("input", { type: "checkbox", checked: ligadas.includes(s.id), disabled: !ligadas.includes(s.id) && ligadas.length >= maximo });
+    marca.onchange = () => ligarSkill(s.id, marca);
+    const texto = el("pre", { tabIndex: 0 }), dobra = el("details", {}, el("summary", {}, `Ver o guia (${s.autor}, ${s.tokens.toLocaleString("pt-BR")} tokens)`), texto);
+    dobra.ontoggle = async () => { if (dobra.open && !texto.textContent) try { texto.textContent = (await pedir("skill?id=" + encodeURIComponent(s.id))).texto; } catch (falha) { texto.textContent = falha.message; } };
+    if (s.fonte) dobra.append(el("p", {}, el("a", { href: s.fonte, target: "_blank", rel: "noreferrer" }, "Original no GitHub"), `, licença ${s.licenca}`));
+    return el("li", {}, el("label", {}, marca, el("span", {}, el("strong", {}, s.titulo), el("small", {}, s.serve))), dobra);
+  }));
+  contarSkills();
+}
+function contarSkills() {
+  const { ligadas, maximo } = biblioteca, tokens = ligadasNaTela().reduce((soma, s) => soma + s.tokens, 0);
+  $("skills-conta").textContent = !ligadas.length ? `Dá para ligar até ${maximo}.` : `${ligadas.length} de ${maximo}. ${ligadas.length >= maximo ? "Desligue uma para trocar. " : ""}Cada pergunta leva uns ${tokens.toLocaleString("pt-BR")} tokens a mais.`;
+}
+async function ligarSkill(id, marca) {
+  const antes = biblioteca.ligadas; $("skills-erro").textContent = "";
+  biblioteca.ligadas = marca.checked ? [...antes, id] : antes.filter((x) => x !== id);
+  try { await pedir("skills", { projeto: atual.slug, ids: biblioteca.ligadas }); }
+  catch (falha) { biblioteca.ligadas = antes; $("skills-erro").textContent = falha.message; }
+  desenharSkills(); [...$("skills-lista").querySelectorAll("input")][biblioteca.skills.filter((s) => s.grupo === grupoAberto).findIndex((s) => s.id === id)]?.focus();
+  $("usando").textContent = ligadasNaTela().map((s) => s.titulo).join(", ");
+  remontar().catch(() => {});
+}
+$("skills-pronto").onclick = () => $("skills").close();
 async function perguntarSeApaga() {
   const projeto = atual, tela = $("apagar"), sim = $("apagar-sim");
   $("apagar-titulo").textContent = `Apagar ${projeto.nome}?`;

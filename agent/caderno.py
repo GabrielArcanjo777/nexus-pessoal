@@ -25,6 +25,7 @@ from .importers.pipeline import ImportPipeline
 from .memory import MemoryService
 from .models import Entity
 from .retrieval import HybridRetriever, LocalSemanticEmbedding, fold, project_scope, tokens
+from .skills import Skills
 from .state import StateEngine
 from .storage import Storage
 
@@ -43,6 +44,8 @@ MAX_ABERTO = 1 << 30  # conversas já descompactadas; texto comprime umas 10 vez
 RELEVANTE = 0.16
 #: Tokens para decisões que a busca não ligou ao pedido.
 DECISOES_EXTRAS = 600
+#: Até aqui, em tokens, decisões, informações e problemas abertos vão todos, sem filtro.
+PROJETO_PEQUENO = 700
 #: Duas anotações iguais na prática: só uma entra no contexto.
 REPETIDA = 0.88
 #: Mesmo assunto: vale perguntar se a nova troca a antiga.
@@ -118,6 +121,7 @@ class Caderno:
         self.storage = storage
         self.estado = StateEngine(storage)
         self.busca = HybridRetriever(storage)
+        self.skills = Skills(storage.data_dir)
 
     # ---------------------------------------------------------------- projetos
     def projetos(self) -> list[dict[str, Any]]:
@@ -145,6 +149,7 @@ class Caderno:
             fim = "orphaned" if self._interno(entidade) else "deleted"
             if entidade.status != fim:
                 self.estado.update(entidade.id, status=fim)
+        self.skills.esquecer(slug)
         # Contrato no cofre da própria pessoa não é nosso para mover: o projeto fica só arquivado.
         for projeto in project_registry(self.storage):
             if projeto["slug"] == slug and projeto.get("id"):
@@ -290,6 +295,12 @@ class Caderno:
         for ordem, nota in enumerate(sorted((n for n in notas if n["tipo"] == "decisao" and not n["feita"]), key=lambda n: (n["data"], n["id"]), reverse=True)):
             if nota["id"] not in achadas and (espaco := espaco - tokens_de(nota["texto"])) >= 0:
                 candidatas.append((-1.0 - ordem, "decisão do projeto", nota))
+        # Em projeto pequeno a busca só atrapalha: "que horários ofereço na quarta?" não achava "abre às 7h".
+        # Se decisões, informações e problemas abertos cabem, vão todos. Tarefa só vai quando é do assunto.
+        abertas = [n for n in notas if not n["feita"] and n["tipo"] != "tarefa"]
+        if sum(tokens_de(n["texto"]) for n in abertas) <= PROJETO_PEQUENO:
+            ja = {c[2]["id"] for c in candidatas}
+            candidatas += [(-1000.0, "o projeto é pequeno, vai tudo", n) for n in abertas if n["id"] not in ja]
         candidatas.sort(key=lambda c: (-c[0], c[2]["id"]))
 
         escolhidas: list[dict[str, Any]] = []
@@ -307,8 +318,9 @@ class Caderno:
                 continue
             escolhidas.append({**nota, "motivo": motivo})
 
-        texto = self._texto(projeto, pedido, escolhidas)
-        tudo = self._texto(projeto, pedido, notas)
+        guias = self.skills.texto(slug)
+        texto = guias + self._texto(projeto, pedido, escolhidas)
+        tudo = guias + self._texto(projeto, pedido, notas)
         return {"texto": texto, "tokens": tokens_de(texto), "tokens_tudo": tokens_de(tudo),
                 "escolhidas": [{"id": n["id"], "motivo": n["motivo"]} for n in escolhidas], "fora": fora}
 
