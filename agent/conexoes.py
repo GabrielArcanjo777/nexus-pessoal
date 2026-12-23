@@ -18,7 +18,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -107,6 +107,9 @@ class Conexao:
             subprocess.Popen(comando, env=_ambiente(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
 
+    def perguntar(self, texto: str, resposta: "Resposta") -> "Resposta":
+        return perguntar(self, texto, resposta)
+
     def comando(self) -> list[str]:
         raise NotImplementedError
 
@@ -119,7 +122,7 @@ class Conexao:
         if any(p in baixo for p in ("not logged in", "/login", "unauthorized", "401", "no_credential", "login`", "sign in again")):
             return f"Sua conta do {self.nome} saiu. Entre de novo."
         if any(p in baixo for p in ("usage limit", "rate limit", "rate_limit", "429", "hit your limit", "limit reached", "quota")):
-            return f"O limite do seu plano do {self.nome} acabou por agora. Continue a mesma conversa com a outra IA."
+            return f"O limite do seu plano do {self.nome} acabou por agora. Continue a mesma conversa com outra IA."
         if any(p in baixo for p in ("overloaded", "529", "503", "connection", "network", "timed out", "stream disconnected", "enotfound")):
             return f"Não consegui falar com o {self.nome}. Confira a internet e tente de novo."
         resumo = " ".join(erro.split())[:240]
@@ -165,7 +168,7 @@ class ChatGPT(Conexao):
     entrar_com = ("login",)
     instalar = {"nt": "irm https://chatgpt.com/codex/install.ps1 | iex", "posix": "curl -fsSL https://chatgpt.com/codex/install.sh | sh"}
     pagina = "https://developers.openai.com/codex/quickstart?setup=cli"
-    precisa = "Usa o Codex, o programa oficial do ChatGPT. Funciona até no plano grátis, com limite menor."
+    precisa = "Usa o Codex, programa oficial. Funciona até no plano grátis, com limite menor."
 
     def conta(self) -> str | None:
         resultado = self._rodar("login", "status")
@@ -206,9 +209,12 @@ class Resposta:
     fim: bool = False
     inicio: float = field(default_factory=time.monotonic)
     processo: subprocess.Popen | None = None
+    cancelar: Callable[[], None] | None = None
 
     def parar(self) -> None:
         self.parada = True
+        if cancelar := self.cancelar:
+            cancelar()
         if self.processo and self.processo.poll() is None:
             _matar(self.processo)
 

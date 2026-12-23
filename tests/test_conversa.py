@@ -197,7 +197,7 @@ class ConversaTest(ComProgramas):
 
     def test_pedidos_invalidos(self):
         slug, _ = self.loja()
-        for ia, dados in (("gemini", {"texto": "oi"}), ("claude", {"texto": " "}), ("claude", {"conferir": True}), ("claude", {"repetir": True})):
+        for ia, dados in (("inventada", {"texto": "oi"}), ("claude", {"texto": " "}), ("claude", {"conferir": True}), ("claude", {"repetir": True})):
             with self.assertRaises(ValueError):
                 self.conversas.enviar(slug, ia, **dados)
         self.assertEqual(self.conversas.lista(slug), [])
@@ -209,7 +209,7 @@ class RotasConversaTest(Servidor):
         with mock.patch.object(conexoes, "_pastas", lambda: str(vazia)):
             self.pedir("POST", "/api/caderno/projetos", {"nome": "Loja"})
             ias = json.loads(self.pedir("GET", "/api/caderno/ias")[1])["ias"]
-            self.assertEqual([(i["chave"], i["estado"]) for i in ias], [("claude", "instalar"), ("chatgpt", "instalar")])
+            self.assertEqual([(i["chave"], i["estado"]) for i in ias if i["ligada"]], [("claude", "instalar"), ("chatgpt", "instalar")])
             self.assertEqual(self.pedir("POST", "/api/caderno/entrar", {"ia": "claude"})[0], 409)
             self.assertEqual(self.pedir("POST", "/api/caderno/entrar", {"ia": "rm"})[0], 400)
             self.assertEqual(self.pedir("POST", "/api/caderno/entrar", {"ia": "claude"}, Origin="http://site.mau")[0], 403)

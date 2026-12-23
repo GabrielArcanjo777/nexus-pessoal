@@ -1,6 +1,6 @@
 # NEXUS Pessoal
 
-**Uma memória só para o Claude e o ChatGPT.** Você guarda as decisões do projeto uma vez;
+**Uma memória só para todas as suas IAs.** Claude, ChatGPT, Gemini, DeepSeek, Qwen, Grok e outras. Você guarda as decisões do projeto uma vez;
 o NEXUS manda junto só as que importam para cada pergunta, e a conversa continua mesmo
 quando você troca de IA. Os dados ficam no seu computador.
 
@@ -26,7 +26,7 @@ agentes de IA: [`docs/AGENT_ORIENTED_PROJECT.md`](docs/AGENT_ORIENTED_PROJECT.md
 O aplicativo abre no **caderno**, a tela simples:
 
 1. Crie um projeto e guarde decisões, tarefas, problemas e informações.
-2. Escolha Claude ou ChatGPT e pergunte. O NEXUS manda junto só as anotações do assunto.
+2. Escolha a IA e pergunte. O NEXUS manda junto só as anotações do assunto.
 3. Troque de IA quando quiser: a conversa é a mesma, e uma confere a resposta da outra.
 4. **Guardar o que vale** separa as decisões e tarefas da resposta e avisa quando uma
    decisão nova troca uma antiga.
@@ -37,20 +37,30 @@ anotação. Clicar põe ou tira da próxima pergunta, e clicar na IA escolhe que
 **Trazer conversas** abre o ZIP exportado do ChatGPT ou do Claude e faz a mesma
 separação em conversas antigas.
 
-### Ligar o Claude e o ChatGPT
+### Ligar as IAs
 
-O NEXUS usa o programa oficial de cada um, com o seu plano e sem chave de API:
+**Escolher IAs** define quais aparecem. Começa com Claude e ChatGPT.
 
-| IA | Programa | Plano |
+| IA | Como liga | Custo |
 |---|---|---|
-| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | pago |
-| ChatGPT | [Codex](https://developers.openai.com/codex/quickstart?setup=cli) | qualquer um, com o limite de cada plano |
+| Claude | programa oficial, [Claude Code](https://code.claude.com/docs/en/setup) | seu plano pago |
+| ChatGPT | programa oficial, [Codex](https://developers.openai.com/codex/quickstart?setup=cli) | qualquer plano, com o limite de cada um |
+| Gemini | [chave do Google AI Studio](https://aistudio.google.com/apikey) | tem cota grátis |
+| DeepSeek | [chave da DeepSeek](https://platform.deepseek.com/api_keys) | por uso |
+| Qwen | [chave da Alibaba Cloud](https://modelstudio.console.alibabacloud.com/) | por uso |
+| Grok | [chave da xAI](https://console.x.ai/) | por uso |
+| OpenRouter | [uma chave para centenas de modelos](https://openrouter.ai/settings/keys) | grátis nos modelos `free` |
+| Ollama | [programa](https://ollama.com/download) que roda Qwen, DeepSeek e outros no seu computador | grátis, sem chave |
 
-A tela mostra o comando para instalar e o botão para entrar. O login acontece no site
-oficial; o NEXUS não vê nem guarda senha ou token. As perguntas rodam numa pasta
-vazia, com as ferramentas que mexem no computador desligadas.
+**Com programa oficial**, o login acontece no site da empresa; o NEXUS não vê nem guarda
+senha ou token. As perguntas rodam numa pasta vazia, com as ferramentas que mexem no
+computador desligadas.
 
-**Outra IA** monta o texto para você copiar e colar em qualquer lugar.
+**Com chave**, o NEXUS confere a chave com a empresa e guarda cifrada, fora do banco: no
+Windows pela proteção da sua conta (DPAPI), nos outros sistemas num cofre local. Ela não
+volta para a tela, e dá para apagar em **Trocar chave**.
+
+**Copiar e colar** monta o texto para usar em qualquer outra IA.
 
 O painel com planejador, integrações e gateway continua em **Painel completo**, com
 os mesmos projetos. Com `NEXUS_DESKTOP_AUTH=1` só o painel completo abre.
@@ -132,7 +142,9 @@ No primeiro uso, o aplicativo cria a pasta `~/.nexus-pessoal/` (ou o caminho em
 `NEXUS_HOME`), acessível só pela sua conta, com o banco local e os eventos.
 
 **O que sai da máquina:** quando você pergunta, vão para a IA escolhida a pergunta, as
-anotações acesas na rede e a conversa até ali. Mais nada, e só quando você pergunta.
+anotações acesas na rede e a conversa até ali. Mais nada, e só quando você pergunta. Com o
+Ollama, nem isso sai. DeepSeek responde de servidores na China, e a cota grátis do Gemini
+deixa o Google usar o que você manda para melhorar os produtos dele.
 
 Ao atualizar o aplicativo, uma migração de banco só roda
 depois de um backup verificado em `~/.nexus-pessoal/.ai-agent/backups/`.

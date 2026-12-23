@@ -9,7 +9,8 @@ function sorteio(inicio) {
   let s = inicio >>> 0;
   return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-const CORES = { fundo: "#12061f", meio: "#321450", fio: "150,112,232", no: "#cdb8ff", claude: "#ffb627", chatgpt: "#38e1c6", letra: "#fff" };
+const CORES = { fundo: "#12061f", meio: "#321450", fio: "150,112,232", no: "#cdb8ff", claude: "#ffb627", chatgpt: "#38e1c6",
+  gemini: "#5aa9ff", deepseek: "#ff7a9c", qwen: "#b8f15a", grok: "#ffffff", openrouter: "#ff8a4c", ollama: "#f0d9a8", letra: "#fff" };
 
 class Rede {
   /** `nos`: [{id, tipo: "nota" | "ia", nome}]. `aoClicar(no)` torna os nós clicáveis e alcançáveis pelo teclado. */
@@ -45,7 +46,7 @@ class Rede {
     const acaso = sorteio(11), ultimo = this.andares.length - 1;
     this.andares.forEach((andar, c) => {
       const fim = c === ultimo, q = andar.length, colunas = fim ? 1 : c === 0 ? Math.max(1, Math.round(Math.sqrt(q / 3.2))) : Math.round(Math.sqrt(q));
-      const linhas = Math.ceil(q / colunas), abre = fim ? .62 : c === 0 ? 1 : .8 + .12 * (c % 2);
+      const linhas = Math.ceil(q / colunas), abre = fim ? (q > 2 ? Math.min(1.05, .5 + q * .1) : .62) : c === 0 ? 1 : .8 + .12 * (c % 2);
       const passo = mistura(-1, 1, c / ultimo);
       andar.forEach((no, i) => {
         const lin = Math.floor(i / colunas), col = i % colunas, naLinha = Math.min(colunas, q - lin * colunas);
@@ -243,7 +244,7 @@ class Rede {
       c.globalAlpha = alfa * .82; c.fillStyle = CORES.fundo; c.beginPath(); c.roundRect(x - meia, y - corpo * .75, meia * 2, corpo * 1.5, 4); c.fill();
       c.globalAlpha = alfa; c.fillStyle = CORES.letra; c.fillText(texto, x, y + corpo * .04);
     };
-    for (const no of this.ias) escrever(no.nome, no.px, no.py + this.ponto * 9 + this.letras, this.letras * 1.4, suave((nascendo - no.nasce) / .15), true);
+    for (const no of this.ias) escrever(no.nome, no.px, no.py + this.ponto * 9 + this.letras, this.letras * (this.ias.length > 3 ? 1.05 : 1.4), suave((nascendo - no.nasce) / .15), true);
     if (this.titulo) {
       const alto = Math.min(...this.miolo.flat().map((n) => n.py)), meio = this.miolo[Math.floor(this.miolo.length / 2)], x = meio.reduce((s, n) => s + n.px, 0) / meio.length;
       if (this.deitada) escrever(this.titulo, x, alto - this.letras * 1.6, this.letras * 1.4, suave((nascendo - .6) / .2), true);
