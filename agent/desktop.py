@@ -83,11 +83,13 @@ def open_storage(data: Path):
 
 def build_server(storage, data: Path):
     """Monta o servidor HTTP local numa porta efêmera. Devolve (servidor, url)."""
-    from .dashboard import ExclusiveHTTPServer, handler
+    from .caderno_web import handler
+    from .dashboard import ExclusiveHTTPServer
 
     auth_service = None
     if os.environ.get("NEXUS_DESKTOP_AUTH") == "1":
         from .auth_runtime import build_auth_service
+        from .dashboard import handler  # com login, só o painel completo: o caderno é de uma pessoa
         auth_service = build_auth_service(data, secure_cookie=False)
 
     server = ExclusiveHTTPServer(
@@ -114,6 +116,8 @@ def _open_native_window(url: str) -> bool:
         return False
     try:
         webview.create_window(APP_NAME, url, width=1180, height=800, min_size=(900, 640))
+        if hasattr(webview, "settings"):
+            webview.settings["ALLOW_DOWNLOADS"] = True  # "Baixar o projeto em texto"
         # No Linux o pacote traz Qt; sem isto o pywebview tentaria GTK antes.
         webview.start(**({"gui": "qt"} if sys.platform.startswith("linux") else {}))
     except Exception as erro:  # backend gráfico ausente (ex.: Linux sem Qt/GTK)
