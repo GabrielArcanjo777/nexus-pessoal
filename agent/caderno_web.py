@@ -179,7 +179,7 @@ def handler(storage, vault=None, **opcoes):
                 dados = json.loads(self.rfile.read(int(tamanho)))
                 if not isinstance(dados, dict):
                     raise ValueError
-            except (ValueError, UnicodeDecodeError):
+            except (ValueError, RecursionError):
                 self._json({"error": "JSON inválido."}, 400)
                 return None
             self._responder(lambda c: escrever(c, rota, dados))
