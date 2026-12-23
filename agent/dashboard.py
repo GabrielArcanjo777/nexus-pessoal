@@ -18,6 +18,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 HERO_IMAGE = STATIC_DIR / "nexus-mountain.jpg"
 FONT_DIR = STATIC_DIR / "fonts"
 FONT_ASSETS = {
+    "/assets/fonts/fio.woff2": (FONT_DIR / "fio.woff2", "font/woff2"),
     "/assets/fonts/ga-arco-bold.woff2": (FONT_DIR / "ga-arco-bold.woff2", "font/woff2"),
     "/assets/fonts/ga-arco-medium.woff2": (FONT_DIR / "ga-arco-medium.woff2", "font/woff2"),
     "/assets/fonts/ibm-plex-sans-latin.woff2": (FONT_DIR / "ibm-plex-sans-latin.woff2", "font/woff2"),

@@ -9,7 +9,7 @@ function sorteio(inicio) {
   let s = inicio >>> 0;
   return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-const CORES = { fundo: "#12061f", meio: "#321450", fio: "150,112,232", no: "#cdb8ff", claude: "#ff6a2b", chatgpt: "#38e1c6", letra: "#fff" };
+const CORES = { fundo: "#12061f", meio: "#321450", fio: "150,112,232", no: "#cdb8ff", claude: "#ffb627", chatgpt: "#38e1c6", letra: "#fff" };
 
 class Rede {
   /** `nos`: [{id, tipo: "nota" | "ia", nome}]. `aoClicar(no)` torna os nós clicáveis e alcançáveis pelo teclado. */
@@ -194,7 +194,7 @@ class Rede {
     // Dados correndo. Um fio usado por dois sinais mostra só o mais novo.
     const ultimos = new Map();
     for (const s of this.sinais) if (t > s.t) for (const f of s.fios) if (!(ultimos.get(f)?.t > s.t)) ultimos.set(f, s);
-    c.globalCompositeOperation = "source-over"; // somado ao roxo do fundo, o laranja viraria rosa
+    c.globalCompositeOperation = "source-over"; // somado ao roxo do fundo, a cor do sinal mudaria
     for (const [f, s] of ultimos) {
       const p = (t - s.t) / PASSO, some = 1 - suave((t - s.fim) / .8), [a, b] = s.volta ? [f.b, f.a] : [f.a, f.b];
       const frente = entre(p), cauda = entre(p - .45), em = (v) => [mistura(a.px, b.px, v), mistura(a.py, b.py, v)];
