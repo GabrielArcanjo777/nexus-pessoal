@@ -27,13 +27,17 @@ O aplicativo abre no **caderno**, a tela simples:
 
 1. Crie um projeto e guarde decisões, tarefas, problemas e informações.
 2. Escolha a IA e pergunte. O NEXUS manda junto as decisões do projeto e
-   as anotações do assunto. Dá para pôr e tirar com um clique.
+   as anotações do assunto; em projeto pequeno, vão todas. Dá para pôr e tirar com um clique.
 3. Troque de IA quando quiser: a conversa é a mesma, e uma confere a resposta da outra.
 4. **Guardar o que vale** separa as decisões e tarefas da resposta e avisa quando uma
    decisão nova troca uma antiga.
 
 A aba **Rede** mostra o projeto como uma rede neural: cada ponto da entrada é uma
 anotação. Clicar põe ou tira da próxima pergunta, e clicar na IA escolhe quem responde.
+
+**A memória ajuda?** Em 8 pedidos, trocando de IA a cada pergunta, a IA respeitou 9 de 34
+decisões do projeto sem o NEXUS e 33 com ele. Colar um arquivo de notas em cada pergunta dá
+os mesmos 33: o ganho é não ter esse trabalho. Está tudo em [docs/MEMORIA.md](docs/MEMORIA.md).
 
 **Trazer conversas** abre o ZIP exportado do ChatGPT ou do Claude e faz a mesma
 separação em conversas antigas.
@@ -102,7 +106,8 @@ Sentry, OpenAI, Anthropic, Superpowers, Matt Pocock e outros. Dois são daqui: L
 e Prova e certificação.
 
 A escolha é por projeto, até 4 de cada vez, e vale em todas as IAs, no Em conjunto, no
-Construir e no copiar e colar. O guia vai como texto junto do pedido: não roda nada.
+Construir e no copiar e colar. O guia vai como texto junto do pedido: não roda nada. Nenhum vem ligado, e a tela mostra
+quantos tokens cada um soma: em geral uma ou duas bastam.
 
 Muda a resposta? Em 8 pedidos com o mesmo modelo, com a lista do que conferir escrita antes:
 61 de 80 itens sem o guia e 72 de 80 com ele. No Zabbix deu empate, 10 de 10.

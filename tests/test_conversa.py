@@ -138,13 +138,13 @@ class ConversaTest(ComProgramas):
         slug, notas = self.loja()
         visto = self.falar(slug, "claude", "Como cobrar o cliente?")
         self.assertEqual([(m["quem"], m["texto"]) for m in visto["mensagens"]], [("eu", "Como cobrar o cliente?"), ("claude", "Vamos usar Pix ✅")])
-        self.assertEqual(set(visto["mensagens"][0]["notas"]), {notas[0]["id"], notas[1]["id"]})
+        self.assertEqual(set(visto["mensagens"][0]["notas"]), {n["id"] for n in notas if n["tipo"] != "tarefa"})
         visto = self.falar(slug, "chatgpt", conversa_id=visto["id"], conferir=True)
         self.assertEqual([m["quem"] for m in visto["mensagens"]], ["eu", "claude", "eu", "chatgpt"])
         texto = self.recebeu("codex")["texto"]
         for parte in ("50% de sinal", "### Eu\nComo cobrar o cliente?", "### Claude\nVamos usar Pix ✅", conversa.CONFERIR):
             self.assertIn(parte, texto)
-        self.assertNotIn("rosa", texto)
+        self.assertNotIn("foto dos bolos", texto)  # tarefa de outro assunto
 
     def test_claude_e_chatgpt_em_conjunto(self):
         slug, _ = self.loja()
