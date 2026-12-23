@@ -178,9 +178,11 @@ class Storage:
             raise ValueError(f"Tipo de entidade desconhecido: {kind}")
         prefix = KIND_PREFIX[kind]
         with self.connection:
-            row = self.connection.execute("SELECT value FROM counters WHERE kind=?", (kind,)).fetchone()
-            value = (row["value"] if row else 0) + 1
-            self.connection.execute("INSERT INTO counters(kind,value) VALUES(?,?) ON CONFLICT(kind) DO UPDATE SET value=excluded.value", (kind, value))
+            # Um comando só: ler e somar em dois passos dava o mesmo número a dois pedidos simultâneos,
+            # e o segundo registro apagava o primeiro.
+            value = self.connection.execute(
+                "INSERT INTO counters(kind,value) VALUES(?,1) ON CONFLICT(kind) DO UPDATE SET value=value+1 RETURNING value",
+                (kind,)).fetchone()["value"]
         return f"{prefix}-{value:03d}"
 
     # ------------------------------------------------------------------ writes

@@ -6,6 +6,7 @@
 <title>NEXUS</title>
 <style>
 @font-face { font-family: Arco; src: url(/assets/fonts/ga-arco-bold.woff2) format("woff2"); font-weight: 700; }
+@font-face { font-family: Fio; src: url(/assets/fonts/fio.woff2) format("woff2"); }
 @font-face { font-family: Plex; src: url(/assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); font-weight: 100 700; }
 @font-face { font-family: PlexMono; src: url(/assets/fonts/ibm-plex-mono-500-latin.woff2) format("woff2"); }
 
@@ -22,7 +23,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--fio); outline-offset: 2px; }
 
 aside { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 6px; padding: 22px 14px 16px; overflow: auto; color: #fff; background: var(--ameixa); }
-.marca { margin: 0; padding: 0 10px 18px; font-size: 1.75rem; }
+.marca { margin: 0; padding: 0 10px 18px; font: 2.25rem/1.15 Fio, Arco, sans-serif; }
 aside button, aside a { display: flex; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 9px 10px; color: #fff; background: none; border: 0; border-radius: 4px; text-align: left; text-decoration: none; cursor: pointer; }
 aside button:hover, aside a:hover { background: var(--ameixa-claro); }
 aside button[aria-current] { color: var(--tinta); background: #fff; font-weight: 600; }
@@ -129,8 +130,21 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
 .conversas button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; width: 100%; min-height: 46px; padding: 10px 8px; border: 0; border-top: 1px solid var(--linha); background: none; text-align: left; cursor: pointer; }
 .conversas button:hover { background: var(--lilas); }
 .conversas small { color: var(--apagado); font-size: .9375rem; }
-.comeco { grid-column: 1 / -1; max-width: 560px; padding: 8vh 32px; }
-.comeco h1 { font-size: 2.75rem; margin-bottom: 26px; }
+.comeco { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(340px, 480px) minmax(0, 1fr); min-height: 100vh; }
+.comeco form { padding: 8vh 32px; }
+.rede { position: sticky; top: 0; height: 100vh; overflow: hidden; background: #12061f; }
+.rede canvas { display: block; width: 100%; height: 100%; }
+.rede-toques button { position: absolute; left: 0; top: 0; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.pensando { position: relative; height: 200px; border-radius: 4px; top: auto; }
+.modos { display: flex; gap: 20px; margin: 14px 0 0; }
+.modos button { padding: 8px 0 6px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--apagado); cursor: pointer; }
+.modos [aria-pressed=true] { color: var(--tinta); border-color: var(--tinta); font-weight: 600; }
+.da-rede { padding-inline: 0; padding-bottom: 0; height: 100vh; position: sticky; top: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 18px; }
+.da-rede > :not(.rede) { margin-left: 32px; margin-right: 32px; }
+.da-rede .rede { position: relative; height: auto; }
+.da-rede #p-lista { display: none; }
+.legenda { position: absolute; inset: auto 0 0; margin: 0; padding: 14px 20px 18px; color: #fff; background: #12061fcc; pointer-events: none; }
+.comeco h1 { font: 3rem/1.12 Fio, Arco, sans-serif; margin-bottom: 26px; }
 .comeco input, .comeco textarea { margin-bottom: 14px; }
 
 @media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr); } .mesa { position: static; height: auto; order: -1; } .com-conversa #pedir { position: static; } }
@@ -138,7 +152,11 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
   body { display: block; }
   aside { position: static; height: auto; padding: 14px; }
   .marca { padding-bottom: 6px; }
-  .notas, .mesa, .comeco { padding: 20px 16px 32px; }
+  .notas, .mesa, .comeco form { padding: 20px 16px 32px; }
+  .comeco { grid-template-columns: minmax(0, 1fr); }
+  .comeco .rede { grid-row: 1; height: 340px; position: relative; }
+  .da-rede { height: auto; position: static; grid-template-rows: auto 440px; padding-inline: 0; }
+  .da-rede > :not(.rede) { margin-inline: 16px; }
   .com-conversa #pedir { margin: 0 -16px -32px; padding: 14px 16px 20px; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -178,7 +196,7 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
 </dialog>
 
 <template id="t-comeco">
-  <form class="comeco" id="criar">
+  <section class="comeco"><form id="criar">
     <h1>Sua IA esquece.<br>O NEXUS lembra.</h1>
     <label for="nome">Nome do projeto</label>
     <input type="text" id="nome" maxlength="120" required placeholder="Loja da Ana">
@@ -187,12 +205,21 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
     <button class="botao">Criar projeto</button>
     <p class="erro" role="alert"></p>
   </form>
+  <div class="rede"><canvas id="rede" aria-hidden="true"></canvas></div></section>
 </template>
 
 <template id="t-projeto">
   <section class="notas">
-    <h1 id="p-nome"></h1>
-    <p class="sobre" id="p-sobre"></p>
+    <div>
+      <h1 id="p-nome"></h1>
+      <p class="sobre" id="p-sobre"></p>
+      <div class="modos" id="modos" hidden>
+        <button type="button" data-modo="lista">Lista</button>
+        <button type="button" data-modo="rede">Rede</button>
+      </div>
+    </div>
+    <div class="rede" id="p-rede" hidden><canvas aria-hidden="true"></canvas><p class="legenda" id="legenda" role="status"></p></div>
+    <div id="p-lista">
     <form id="anotar">
       <fieldset class="tipos" aria-label="Tipo da anotação">
         <label><input type="radio" name="tipo" value="decisao" checked>Decisão</label>
@@ -207,6 +234,7 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
     </form>
     <ul class="fio" id="fio"></ul>
     <div class="linha"><button class="botao leve" id="baixar" hidden>Baixar o projeto em texto</button></div>
+    </div>
   </section>
   <section class="mesa" id="mesa" aria-label="Conversa com a IA">
     <div class="topo" id="topo" hidden>
@@ -243,13 +271,14 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
   </section>
 </template>
 
+<script src="/assets/rede.js"></script>
 <script>
 const CODIGO = "__CODIGO__";
 const $ = (id) => document.getElementById(id);
 const NOMES = { decisao: "Decisões", problema: "Problemas", tarefa: "A fazer", informacao: "Informações", feito: "Feito" };
 const UM = { decisao: "Decisão", tarefa: "A fazer", problema: "Problema", informacao: "Informação" };
 let projetos = [], atual = null, notas = [], contexto = null, com = new Set(), sem = new Set(), aberta = null, ultima = null;
-let ias = {}, conversa = null, vigia = 0, espera = 0;
+let ias = {}, conversa = null, vigia = 0, espera = 0, rede = null;
 
 async function pedir(rota, dados) {
   const envio = dados === undefined ? {} : {
@@ -303,9 +332,14 @@ function comeco() {
   $("tela").replaceChildren($("t-comeco").content.cloneNode(true));
   aoEnviar($("criar"), async () => carregar((await pedir("projetos", { nome: $("nome").value, sobre: $("sobre").value })).slug));
   $("nome").focus();
+  const exemplo = { pix: "Pix com 50% de sinal", prazo: "3 dias de antecedência", site: "Site em Next.js", cor: "Rosa queimado", foto: "Foto dos bolos", zap: "Avisar no WhatsApp", frete: "Entrega até 5 km", natal: "Cardápio de Natal", nota: "Nota pelo MEI" };
+  const viva = new Rede($("rede"), { nos: [...Object.entries(exemplo).map(([id, nome]) => ({ id, nome, tipo: "nota" })), NO_IA("claude"), NO_IA("chatgpt")],
+    margem: { cima: 60, baixo: 40, esquerda: 24, direita: 24 }, aoClicar: (no) => viva.disparar(no) });
+  viva.contar([["pix", "nota"], ["prazo", "zap", "frete"], ["cor", "foto", "natal"]]).ligar();
 }
+const NO_IA = (id) => ({ id, tipo: "ia", nome: { claude: "Claude", chatgpt: "ChatGPT" }[id] });
 async function abrir(projeto) {
-  atual = projeto; clearTimeout(vigia); clearTimeout(espera); conversa = null; contexto = null; com = new Set(); sem = new Set(); aberta = null;
+  atual = projeto; rede = null; clearTimeout(vigia); clearTimeout(espera); conversa = null; contexto = null; com = new Set(); sem = new Set(); aberta = null;
   lembrar(projeto.slug); menu();
   $("tela").replaceChildren($("t-projeto").content.cloneNode(true));
   $("p-nome").textContent = projeto.nome;
@@ -323,13 +357,16 @@ async function abrir(projeto) {
     const conversando = id === "pedido" && quem() !== "outra" && !e.shiftKey && !e.isComposing;
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey || conversando)) { e.preventDefault(); $(id).form.requestSubmit(); }
   });
+  for (const botao of $("modos").children) botao.onclick = () => { lembrar(botao.dataset.modo, "modo"); trocarModo(botao.dataset.modo); };
   $("copiar").onclick = copiar;
   $("baixar").onclick = baixar;
   for (const radio of document.querySelectorAll("[name=ia]")) radio.onchange = () => { lembrar(radio.value, "ia"); trocarIa(); };
   $("parar").onclick = () => pedir("parar", { projeto: atual.slug, id: conversa.id });
   $("nova-conversa").onclick = () => { mostrar(null); $("pedido").focus(); };
   $("antigas").onchange = () => verConversa($("antigas").value);
+  trocarModo("lista");
   await atualizar();
+  if (lembrar(undefined, "modo") === "rede" && notas.length) trocarModo("rede");
   await Promise.all([verIas(true), listarConversas().then((lista) => lista.length ? verConversa(lista[0].id) : mostrar(null))]);
 }
 async function atualizar() {
@@ -359,10 +396,48 @@ function desenhar() {
   }
   ultima = null;
   $("fio").replaceChildren(...itens);
+  $("modos").hidden = !notas.length;
+  if (rede && !notas.length) trocarModo("lista");
+  desenharRede();
   $("baixar").hidden = !notas.length;
   $("fio").parentElement.querySelector(".vazio")?.remove();
   if (!notas.length) $("fio").after(el("p", { className: "vazio" }, "Guarde a primeira decisão, ou traga as conversas que você já teve com o ChatGPT ou o Claude."));
 }
+/* ------------------------------------------------------- rede do projeto */
+/** Os pontos da entrada são as anotações abertas do projeto. Clicar põe ou tira da próxima pergunta; clicar na IA escolhe quem responde. */
+function trocarModo(modo) {
+  const naRede = modo === "rede";
+  $("p-rede").hidden = !naRede; $("p-rede").parentElement.classList.toggle("da-rede", naRede);
+  for (const b of $("modos").children) b.setAttribute("aria-pressed", String(b.dataset.modo === modo));
+  if (!naRede) { rede?.desligar(); rede = null; return; }
+  if (rede) return;
+  rede = new Rede($("p-rede").querySelector("canvas"), { nos: nosDoProjeto(), margem: { cima: 24, baixo: 76 }, aoClicar: clicarNaRede });
+  rede.quais = notasDaRede(); desenharRede(); rede.ligar();
+}
+const curto = (texto) => { const linha = texto.split("\n")[0]; return linha.length > 30 ? linha.slice(0, 28).trimEnd() + "..." : linha; };
+const naRede = () => notas.filter((n) => !n.feita).slice(0, 60).reverse();
+const notasDaRede = () => naRede().map((n) => n.id + n.texto).join();
+const nosDoProjeto = () => [...naRede().map((n) => ({ id: n.id, nome: curto(n.texto), tipo: "nota" })), NO_IA("claude"), NO_IA("chatgpt")];
+function desenharRede() {
+  if (!rede) return;
+  if (rede.quais !== notasDaRede()) { rede.trocar(nosDoProjeto()); rede.quais = notasDaRede(); }
+  const presas = (contexto?.escolhidas ?? []).map((n) => n.id);
+  rede.marcar(NOME_IA[quem()] ? [...presas, quem()] : presas);
+  const ultima = notas.find((n) => n.id === rede.lida);
+  $("legenda").textContent = ultima ? ultima.texto : presas.length ? "" : "Clique nos pontos que vão na próxima pergunta.";
+  $("legenda").hidden = !$("legenda").textContent;
+}
+async function clicarNaRede(no) {
+  if (no.tipo === "ia") {
+    document.querySelector(`[name=ia][value=${no.id}]`).checked = true; lembrar(no.id, "ia"); trocarIa(); desenharRede(); $("pedido").focus();
+    return;
+  }
+  const por = !(contexto?.escolhidas ?? []).some((n) => n.id === no.id);
+  rede.lida = no.id;
+  await prender(no.id, por);
+  if (por && NOME_IA[quem()]) rede?.perguntar([no.id], quem(), rede.agora(), 1);
+}
+
 function ler(nota, motivo) {
   const texto = el("button", { className: "texto", onclick: () => { aberta = nota.id; desenhar(); $("mudar-texto").focus(); } }, nota.texto);
   const detalhe = motivo || (nota.origem ? "De: " + nota.origem : "");
@@ -480,6 +555,7 @@ function trocarIa() {
   $("pedir").querySelector(".erro").textContent = "";
   if (!pronta) ligar(ia);
   if (conversa) desenharConversa();
+  desenharRede();
 }
 function ligar(ia) {
   const caixa = $("ligar"), marca = ia.chave + ia.estado;
@@ -541,6 +617,7 @@ async function perguntar(mais) {
   mostrar(dados);
   contexto = { escolhidas: usadas.map((id) => ({ id, motivo: "" })), fora: [] };
   desenhar();
+  if (rede) { rede.sinais = []; rede.perguntar(usadas, quem(), rede.agora()); }
   $("mesa").scrollTop = $("mesa").scrollHeight;
 }
 /** Botão dentro da conversa: mostra o erro no mesmo lugar do formulário. */
@@ -578,7 +655,7 @@ function desenharConversa() {
   const ultima = mensagens.at(-1);
   if (andamento && !andamento.fim) {
     por("andamento", andamento.quem + andamento.texto.length, () => el("li", { className: "chegando" }, el("h3", {}, NOME_IA[andamento.quem]),
-      andamento.texto ? fala(andamento.texto) : el("small", {}, "Pensando")));
+      andamento.texto ? fala(andamento.texto) : rede ? el("small", {}, "Pensando") : pensando(andamento.quem, mensagens.at(-1)?.notas ?? [])));
   } else if (ultima?.quem === "eu") {
     const erro = andamento?.erro || "Ficou sem resposta.";
     const quais = ["claude", "chatgpt"].filter(pronta);
@@ -587,6 +664,15 @@ function desenharConversa() {
   }
   for (const no of [...lista.children]) if (!vistos.has(no.dataset.chave)) no.remove();
   if (noFim) mesa.scrollTop = mesa.scrollHeight;
+}
+/** Enquanto a resposta não começa: um neurônio para cada anotação que foi nesta pergunta. */
+function pensando(ia, usadas) {
+  const tela = el("canvas"), caixa = el("div", { className: "rede pensando" }, tela);
+  caixa.setAttribute("role", "img"); caixa.setAttribute("aria-label", "Pensando");
+  requestAnimationFrame(() => new Rede(tela, {
+    nos: [...usadas.map((id) => ({ id, tipo: "nota" })), NO_IA(ia)], camadas: [6, 9, 6], nascer: 1.2, letras: 11, titulo: "",
+  }).contar([usadas], 2.6).ligar());
+  return caixa;
 }
 function minha(m) {
   const li = el("li", { className: "eu" }, el("div", { className: "fala" }, m.conferir ? "Confira a última resposta." : m.texto));
@@ -731,7 +817,7 @@ async function separar(conversa, conversas) {
 }
 
 $("novo").onclick = comeco;
-carregar().catch((falha) => $("tela").replaceChildren(el("p", { className: "comeco erro" }, falha.message)));
+carregar().catch((falha) => $("tela").replaceChildren(el("p", { className: "notas erro" }, falha.message)));
 </script>
 </body>
 </html>

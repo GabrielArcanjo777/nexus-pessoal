@@ -21,6 +21,7 @@ from .conexoes import CONEXOES, Falha, Resposta
 from .conversa import Conversas
 
 PAGINA = Path(__file__).resolve().parent / "static" / "caderno.html"
+REDE = PAGINA.with_name("rede.js")
 PREFIXO = "/api/caderno/"
 MAX_JSON = 1_048_576
 MAX_ARQUIVO = 600 * 1024 * 1024  # a exportação do ChatGPT passa fácil de 100 MB
@@ -147,6 +148,10 @@ def handler(storage, vault=None, **opcoes):
                 if self._local():
                     self._send(PAGINA.read_text(encoding="utf-8").replace("__CODIGO__", codigo).encode(), "text/html; charset=utf-8")
                 return None
+            if url.path == "/assets/rede.js":
+                if self._local():
+                    self._send(REDE.read_bytes(), "text/javascript; charset=utf-8")
+                return None
             if url.path.startswith(PREFIXO):
                 if self._local():
                     q = {k: v[-1] for k, v in urllib.parse.parse_qs(url.query).items()}
@@ -174,7 +179,7 @@ def handler(storage, vault=None, **opcoes):
                 dados = json.loads(self.rfile.read(int(tamanho)))
                 if not isinstance(dados, dict):
                     raise ValueError
-            except (ValueError, UnicodeDecodeError):
+            except (ValueError, RecursionError):
                 self._json({"error": "JSON inválido."}, 400)
                 return None
             self._responder(lambda c: escrever(c, rota, dados))

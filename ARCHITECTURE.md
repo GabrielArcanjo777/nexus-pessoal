@@ -21,6 +21,11 @@ contexto. Veja [`docs/AGENT_ORIENTED_PROJECT.md`](docs/AGENT_ORIENTED_PROJECT.md
 
 ## Camadas
 
+- **Caderno, a tela do dia a dia.** `agent/caderno.py` tem as regras (escolher anotações,
+  achar decisão trocada, ler resposta e exportação), `agent/conversa.py` a conversa que
+  passa de uma IA para a outra, `agent/conexoes.py` os programas oficiais do Claude e do
+  ChatGPT, e `agent/caderno_web.py` as rotas. Conversa fica em `caderno/<slug>`, fora do
+  escopo do projeto, para não entrar na busca de anotações.
 - **`agent/context_core.py` — `ContextPort`.** Interface interna estável sobre
   projeto, AOP, recuperação, compilação, integridade e backup. Fachada fina que
   delega para `aop`, `memory`, `storage` e `compiler`.
