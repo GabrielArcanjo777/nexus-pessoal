@@ -1,0 +1,177 @@
+"""Tela simples do NEXUS, servida junto com o painel completo.
+
+`/` é o caderno; `/painel` é o painel completo, sem mudança. As rotas do caderno
+ficam em `/api/caderno/*` e seguem as mesmas guardas do painel: só esta máquina,
+Host e Origin conhecidos e o código da página em toda escrita.
+"""
+from __future__ import annotations
+
+import json
+import re
+import secrets
+import tempfile
+import urllib.parse
+from pathlib import Path
+
+from . import dashboard
+from .caderno import Caderno, ler_conversas, sugerir_da_conversa
+
+PAGINA = Path(__file__).resolve().parent / "static" / "caderno.html"
+PREFIXO = "/api/caderno/"
+MAX_JSON = 1_048_576
+MAX_ARQUIVO = 600 * 1024 * 1024  # a exportação do ChatGPT passa fácil de 100 MB
+
+
+class _Recusa(Exception):
+    def __init__(self, mensagem: str, status: int = 400):
+        super().__init__(mensagem)
+        self.status = status
+
+
+def _lista(valor) -> list[str]:
+    if valor is None:
+        return []
+    if not isinstance(valor, list) or not all(isinstance(v, str) for v in valor):
+        raise ValueError("Lista inválida.")
+    return valor
+
+
+def handler(storage, vault=None, **opcoes):
+    codigo = opcoes.pop("csrf_token", None) or secrets.token_urlsafe(32)
+    completo = dashboard.handler(storage, vault, csrf_token=codigo, **opcoes)
+    importadas: dict[str, list] = {}  # só na memória: a conversa inteira não vai para o banco
+
+    def ler(caderno: Caderno, rota: str, q: dict[str, str]):
+        if rota == "projetos":
+            return {"projetos": caderno.projetos()}
+        if rota == "notas":
+            return {"notas": caderno.notas(q.get("projeto", ""))}
+        if rota == "resumo":
+            return {"texto": caderno.resumo(q.get("projeto", ""))}
+        raise _Recusa("Rota não encontrada.", 404)
+
+    def escrever(caderno: Caderno, rota: str, d: dict):
+        slug = str(d.get("projeto") or "")
+        if rota == "projetos":
+            return caderno.criar_projeto(str(d.get("nome") or ""), str(d.get("sobre") or ""))
+        if rota == "guardar":
+            if d.get("conferir"):
+                parecidas = caderno.parecidas(slug, str(d.get("tipo")), str(d.get("texto") or ""))
+                if parecidas:
+                    return {"parecidas": parecidas}
+            return {"nota": caderno.guardar(slug, str(d.get("tipo")), d.get("texto"),
+                                            veio_de=str(d.get("veio_de") or ""), troca=d.get("troca"))}
+        if rota == "mudar":
+            return {"nota": caderno.mudar(str(d.get("id")), texto=d.get("texto"), feita=d.get("feita"), apagar=bool(d.get("apagar")))}
+        if rota == "montar":
+            limite = min(max(int(d.get("limite") or 1500), 200), 20_000)
+            return caderno.montar(slug, d.get("pedido"), limite=limite, com=_lista(d.get("com")), sem=_lista(d.get("sem")))
+        if rota == "sugerir":
+            return {"sugestoes": caderno.sugerir(slug, d.get("texto"))}
+        if rota == "conversa":
+            conversas = importadas.get("atual") or []
+            numero = d.get("numero")
+            if not isinstance(numero, int) or not 0 <= numero < len(conversas):
+                raise _Recusa("Escolha o arquivo de novo.", 404)
+            return {"sugestoes": sugerir_da_conversa(caderno, slug, conversas[numero]), "titulo": conversas[numero]["titulo"]}
+        raise _Recusa("Rota não encontrada.", 404)
+
+    class CadernoHandler(completo):
+        def _local(self, escrita: bool = False) -> bool:
+            porta = self.server.server_port
+            casas = {f"127.0.0.1:{porta}", f"localhost:{porta}"}
+            certo = self.client_address[0] in {"127.0.0.1", "::1"} and self.headers.get("Host") in casas
+            if escrita:
+                certo = (certo and self.headers.get("Origin") in {f"http://{c}" for c in casas}
+                         and secrets.compare_digest(self.headers.get("X-Nexus-CSRF") or "", codigo))
+            if not certo:
+                self._json({"error": "Requisição local não autorizada."}, 403)
+            return certo
+
+        def _responder(self, acao) -> None:
+            conexao = storage.reopen()
+            try:
+                self._json(acao(Caderno(conexao)))
+            except _Recusa as erro:
+                self._json({"error": str(erro)}, erro.status)
+            except KeyError as erro:
+                self._json({"error": str(erro.args[0]) if erro.args else "Não encontrado."}, 404)
+            except (ValueError, TypeError) as erro:
+                self._json({"error": str(erro)}, 400)
+            except Exception as erro:  # noqa: BLE001 - a tela precisa de resposta; o detalhe vai para o log
+                self.log_error("caderno: %r", erro)
+                self._json({"error": "Algo falhou aqui dentro. Tente de novo."}, 500)
+            finally:
+                conexao.close()
+
+        def _page(self, page, principal):
+            volta = '<nav class="nav" id="nav">'
+            return super()._page(page.replace(volta, volta + '<a class="nav-link" href="/"><span class="ico">←</span>Voltar</a>', 1), principal)
+
+        def do_GET(self):
+            url = urllib.parse.urlparse(self.path)
+            if url.path == "/painel":
+                self.path = "/"
+                return super().do_GET()
+            if url.path == "/":
+                if self._local():
+                    self._send(PAGINA.read_text(encoding="utf-8").replace("__CODIGO__", codigo).encode(), "text/html; charset=utf-8")
+                return None
+            if url.path.startswith(PREFIXO):
+                if self._local():
+                    q = {k: v[-1] for k, v in urllib.parse.parse_qs(url.query).items()}
+                    self._responder(lambda c: ler(c, url.path[len(PREFIXO):], q))
+                return None
+            return super().do_GET()
+
+        def do_POST(self):
+            caminho = urllib.parse.urlparse(self.path).path
+            if not caminho.startswith(PREFIXO):
+                return super().do_POST()
+            if not self._local(escrita=True):
+                return None
+            rota = caminho[len(PREFIXO):]
+            tamanho = self.headers.get("Content-Length", "")
+            if not re.fullmatch(r"\d{1,12}", tamanho) or int(tamanho) == 0:
+                self._json({"error": "Corpo obrigatório."}, 400)
+                return None
+            if rota == "importar":
+                return self._importar(int(tamanho))
+            if int(tamanho) > MAX_JSON:
+                self._json({"error": "Texto grande demais."}, 413)
+                return None
+            try:
+                dados = json.loads(self.rfile.read(int(tamanho)))
+                if not isinstance(dados, dict):
+                    raise ValueError
+            except (ValueError, UnicodeDecodeError):
+                self._json({"error": "JSON inválido."}, 400)
+                return None
+            self._responder(lambda c: escrever(c, rota, dados))
+            return None
+
+        def _importar(self, tamanho: int) -> None:
+            if tamanho > MAX_ARQUIVO:
+                self.close_connection = True
+                self._json({"error": "Arquivo grande demais."}, 413)
+                return
+            with tempfile.TemporaryDirectory() as pasta:
+                arquivo = Path(pasta) / "conversas"
+                with arquivo.open("wb") as saida:
+                    while tamanho > 0:
+                        pedaco = self.rfile.read(min(tamanho, 1 << 20))
+                        if not pedaco:
+                            break
+                        saida.write(pedaco)
+                        tamanho -= len(pedaco)
+
+                def abrir(_caderno):
+                    conversas = importadas["atual"] = ler_conversas(arquivo)
+                    return {"conversas": [{"numero": i, "titulo": c["titulo"], "de": c["de"], "data": c["data"],
+                                           "mensagens": len(c["mensagens"])} for i, c in enumerate(conversas)]}
+                self._responder(abrir)
+
+    return CadernoHandler
+
+
+__all__ = ["handler"]

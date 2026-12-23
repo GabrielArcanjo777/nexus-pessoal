@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEXUS</title>
+<style>
+@font-face { font-family: Arco; src: url(/assets/fonts/ga-arco-bold.woff2) format("woff2"); font-weight: 700; }
+@font-face { font-family: Plex; src: url(/assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); font-weight: 100 700; }
+@font-face { font-family: PlexMono; src: url(/assets/fonts/ibm-plex-mono-500-latin.woff2) format("woff2"); }
+
+/* um fio liga as anotações; laranja é só o que está preso nele */
+:root {
+  --ameixa: #2b1140; --ameixa-claro: #46235f; --tinta: #1d1424; --apagado: #675c70; --linha: #dcd6e2; --campo: #8d8199;
+  --lilas: #f1edf6; --fio: #e8480c; --erro: #b3191f;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: 232px minmax(0, 1fr); color: var(--tinta); background: #fff; font: 1rem/1.5 Plex, "Segoe UI", sans-serif; }
+h1, h2, h3, .marca { margin: 0; font-family: Arco, Plex, sans-serif; font-weight: 700; line-height: 1.15; }
+button, input, textarea, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--fio); outline-offset: 2px; }
+
+aside { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 6px; padding: 22px 14px 16px; overflow: auto; color: #fff; background: var(--ameixa); }
+.marca { margin: 0; padding: 0 10px 18px; font-size: 1.75rem; }
+aside button, aside a { display: flex; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 9px 10px; color: #fff; background: none; border: 0; border-radius: 4px; text-align: left; text-decoration: none; cursor: pointer; }
+aside button:hover, aside a:hover { background: var(--ameixa-claro); }
+aside button[aria-current] { color: var(--tinta); background: #fff; font-weight: 600; }
+aside small { font-size: .875rem; opacity: .8; }
+.pe { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--ameixa-claro); }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); align-items: start; min-width: 0; }
+.notas { padding: 26px 32px 60px; min-width: 0; }
+.mesa { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 26px 26px 40px; background: var(--lilas); }
+h1 { font-size: 2rem; overflow-wrap: anywhere; }
+h2 { font-size: 1.375rem; }
+.sobre { margin: 4px 0 0; color: var(--apagado); max-width: 62ch; }
+
+.botao { min-height: 46px; padding: 9px 18px; color: #fff; background: var(--ameixa); border: 0; border-radius: 4px; font-weight: 600; cursor: pointer; }
+.botao:hover { background: var(--ameixa-claro); }
+.botao.leve { color: var(--ameixa); background: none; box-shadow: inset 0 0 0 1.5px var(--ameixa); }
+.botao.leve:hover { background: #fff; }
+.botao:disabled { color: var(--apagado); background: var(--linha); cursor: default; }
+.linha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+textarea, input[type=text], select { width: 100%; padding: 10px 12px; background: #fff; border: 1.5px solid var(--campo); border-radius: 4px; }
+textarea { display: block; min-height: 78px; resize: vertical; }
+label { display: block; font-weight: 600; margin-bottom: 4px; }
+.erro { margin: 8px 0 0; color: var(--erro); }
+
+.tipos { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 22px 0 8px; border: 0; padding: 0; }
+.tipos label { margin: 0; font-weight: 400; cursor: pointer; padding: 8px 0 6px; border-bottom: 3px solid transparent; color: var(--apagado); }
+.tipos label:has(:checked) { color: var(--tinta); border-color: var(--tinta); font-weight: 600; }
+.tipos label:has(:focus-visible) { outline: 3px solid var(--fio); }
+.tipos input { position: absolute; opacity: 0; }
+.troca { margin-top: 12px; padding: 14px 16px; background: var(--lilas); }
+.troca p { margin: 0 0 6px; }
+
+.fio { list-style: none; margin: 0; padding: 0; }
+.fio h3 { padding: 26px 0 6px 38px; font-size: 1.125rem; }
+.fio > li { position: relative; }
+.fio > li::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--linha); }
+.fio > li.presa::before { background: var(--fio); }
+.nota { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 14px; }
+.no { position: relative; z-index: 1; width: 44px; height: 44px; margin: 0 -10px; padding: 0; border: 0; background: none; cursor: pointer; }
+.no::before { content: ""; position: absolute; inset: 14px; border: 2px solid var(--campo); border-radius: 50%; background: #fff; }
+.no:hover::before { border-color: var(--fio); }
+.presa .no::before { inset: 12px; border-color: var(--fio); background: var(--fio); }
+.nota .texto { display: block; width: 100%; padding: 10px 8px; border: 0; background: none; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; border-radius: 4px; }
+.nota .texto:hover { background: var(--lilas); }
+.nota.feita .texto { color: var(--apagado); text-decoration: line-through; }
+.nota .texto small { display: block; color: var(--apagado); font-size: .875rem; text-decoration: none; }
+.editar { padding: 6px 0 14px; }
+.vazio { margin: 34px 0; color: var(--apagado); max-width: 46ch; }
+
+.saida { margin-top: 20px; }
+.medida { margin: 0 0 8px; }
+.medida b { color: var(--fio); }
+pre { margin: 0; max-height: 300px; overflow: auto; padding: 14px; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; font: .875rem/1.5 PlexMono, ui-monospace, monospace; }
+.volta { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--linha); }
+.sugestoes { list-style: none; margin: 14px 0 0; padding: 0; }
+.sugestoes li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--linha); }
+.sugestoes input[type=checkbox] { width: 20px; height: 20px; margin: 3px 0 0; accent-color: var(--fio); }
+.sugestoes select { width: auto; margin-top: 6px; padding: 4px 8px; font-size: .9375rem; }
+.sugestoes .trocar { display: flex; gap: 8px; margin-top: 8px; font-size: .9375rem; }
+.sugestoes .trocar input { flex: none; }
+.sugestoes label { font-weight: 400; margin: 0; overflow-wrap: anywhere; }
+
+dialog { width: min(680px, 94vw); max-height: 86vh; padding: 26px; border: 0; border-radius: 6px; color: inherit; }
+dialog::backdrop { background: rgb(43 17 64 / .55); }
+.conversas { list-style: none; margin: 12px 0 0; padding: 0; max-height: 46vh; overflow: auto; }
+.conversas button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; width: 100%; min-height: 46px; padding: 10px 8px; border: 0; border-top: 1px solid var(--linha); background: none; text-align: left; cursor: pointer; }
+.conversas button:hover { background: var(--lilas); }
+.conversas small { color: var(--apagado); font-size: .9375rem; }
+.comeco { grid-column: 1 / -1; max-width: 560px; padding: 8vh 32px; }
+.comeco h1 { font-size: 2.75rem; margin-bottom: 26px; }
+.comeco input, .comeco textarea { margin-bottom: 14px; }
+
+@media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr); } .mesa { position: static; height: auto; order: -1; } }
+@media (max-width: 720px) {
+  body { display: block; }
+  aside { position: static; height: auto; padding: 14px; }
+  .marca { padding-bottom: 6px; }
+  .notas, .mesa, .comeco { padding: 20px 16px 32px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .botao, aside button { transition: transform .12s, background-color .15s; }
+  .botao:active:not(:disabled) { transform: translateY(2px); }
+  .presa .no::before { animation: prender .35s cubic-bezier(.2, .9, .3, 1.5) calc(var(--i, 0) * 70ms) backwards; }
+  .fio > li.presa::before { transform-origin: top; animation: puxar .3s ease-out calc(var(--i, 0) * 70ms) backwards; }
+  .nova { animation: chegar .3s ease-out; }
+}
+@keyframes prender { from { transform: scale(.4); background: #fff; } }
+@keyframes puxar { from { transform: scaleY(0); } }
+@keyframes chegar { from { opacity: 0; transform: translateY(-8px); } }
+</style>
+</head>
+<body>
+<aside>
+  <p class="marca">NEXUS</p>
+  <nav id="projetos" aria-label="Projetos"></nav>
+  <button id="novo">+ Novo projeto</button>
+  <div class="pe">
+    <button id="trazer" hidden>Trazer conversas</button>
+    <a href="/painel">Painel completo</a>
+  </div>
+</aside>
+
+<main id="tela"></main>
+
+<dialog id="importar" aria-labelledby="importar-titulo">
+  <h2 id="importar-titulo">Trazer conversas</h2>
+  <p class="sobre">Escolha o ZIP que o ChatGPT ou o Claude manda quando você pede seus dados. Ele é lido aqui, no seu computador.</p>
+  <div class="linha"><input type="file" id="arquivo" accept=".zip,.json" aria-label="Arquivo de conversas"></div>
+  <p class="erro" id="importar-erro" role="alert"></p>
+  <div id="importar-lista"></div>
+  <div class="linha"><button class="botao leve" id="fechar">Fechar</button></div>
+</dialog>
+
+<template id="t-comeco">
+  <form class="comeco" id="criar">
+    <h1>Sua IA esquece.<br>O NEXUS lembra.</h1>
+    <label for="nome">Nome do projeto</label>
+    <input type="text" id="nome" maxlength="120" required placeholder="Loja da Ana">
+    <label for="sobre">O que é</label>
+    <textarea id="sobre" maxlength="4000" placeholder="Site para vender bolo por encomenda"></textarea>
+    <button class="botao">Criar projeto</button>
+    <p class="erro" role="alert"></p>
+  </form>
+</template>
+
+<template id="t-projeto">
+  <section class="notas">
+    <h1 id="p-nome"></h1>
+    <p class="sobre" id="p-sobre"></p>
+    <form id="anotar">
+      <fieldset class="tipos" aria-label="Tipo da anotação">
+        <label><input type="radio" name="tipo" value="decisao" checked>Decisão</label>
+        <label><input type="radio" name="tipo" value="tarefa">A fazer</label>
+        <label><input type="radio" name="tipo" value="problema">Problema</label>
+        <label><input type="radio" name="tipo" value="informacao">Informação</label>
+      </fieldset>
+      <textarea id="texto" aria-label="Anotação"></textarea>
+      <div class="linha"><button class="botao">Guardar</button></div>
+      <div class="troca" id="troca" hidden></div>
+      <p class="erro" role="alert"></p>
+    </form>
+    <ul class="fio" id="fio"></ul>
+    <div class="linha"><button class="botao leve" id="baixar" hidden>Baixar o projeto em texto</button></div>
+  </section>
+  <section class="mesa" aria-label="Contexto para a IA">
+    <form id="pedir">
+      <h2><label for="pedido">O que você quer fazer agora?</label></h2>
+      <textarea id="pedido" style="margin-top:10px" placeholder="Receber encomenda pelo site e avisar no WhatsApp"></textarea>
+      <div class="linha"><button class="botao">Montar contexto</button></div>
+      <p class="erro" role="alert"></p>
+    </form>
+    <div class="saida" id="saida" hidden>
+      <p class="medida" id="medida" role="status"></p>
+      <pre id="contexto" tabindex="0" aria-label="Contexto montado"></pre>
+      <div class="linha"><button class="botao" id="copiar">Copiar</button></div>
+      <form class="volta" id="voltar">
+        <h2><label for="resposta">Cole a resposta da IA</label></h2>
+        <textarea id="resposta" style="margin-top:10px"></textarea>
+        <div class="linha"><button class="botao leve">Separar o que vale guardar</button></div>
+        <p class="erro" role="alert"></p>
+        <div id="sugestoes"></div>
+      </form>
+    </div>
+  </section>
+</template>
+
+<script>
+const CODIGO = "__CODIGO__";
+const $ = (id) => document.getElementById(id);
+const NOMES = { decisao: "Decisões", problema: "Problemas", tarefa: "A fazer", informacao: "Informações", feito: "Feito" };
+const UM = { decisao: "Decisão", tarefa: "A fazer", problema: "Problema", informacao: "Informação" };
+let projetos = [], atual = null, notas = [], contexto = null, com = new Set(), sem = new Set(), aberta = null, ultima = null;
+
+async function pedir(rota, dados) {
+  const envio = dados === undefined ? {} : {
+    method: "POST", body: dados instanceof Blob ? dados : JSON.stringify(dados),
+    headers: { "Content-Type": "application/json", "X-Nexus-CSRF": CODIGO },
+  };
+  let resposta;
+  try { resposta = await fetch("/api/caderno/" + rota, envio); }
+  catch { throw new Error("O NEXUS foi fechado. Abra o programa de novo."); }
+  const corpo = await resposta.json();
+  if (!resposta.ok) throw new Error(corpo.error || "Não deu certo. Tente de novo.");
+  return corpo;
+}
+function el(tag, props = {}, ...filhos) {
+  const no = Object.assign(document.createElement(tag), props);
+  no.append(...filhos);
+  return no;
+}
+/** Roda a ação do formulário uma vez por vez e mostra o erro embaixo dele. */
+function aoEnviar(form, acao) {
+  form.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    const botao = form.querySelector(".botao"), erro = form.querySelector(":scope > .erro");
+    if (botao.disabled) return;
+    botao.disabled = true; erro.textContent = "";
+    try { await acao(); } catch (falha) { erro.textContent = falha.message; } finally { botao.disabled = false; }
+  });
+}
+
+/* ------------------------------------------------------------- projetos */
+async function carregar(slug) {
+  projetos = (await pedir("projetos")).projetos;
+  const guardado = slug ?? lembrar();
+  const projeto = projetos.find((p) => p.slug === guardado) ?? projetos[0];
+  projeto ? await abrir(projeto) : comeco();
+}
+function lembrar(slug) {
+  try { return slug === undefined ? localStorage.getItem("projeto") : localStorage.setItem("projeto", slug); } catch { return null; }
+}
+function menu() {
+  $("projetos").replaceChildren(...projetos.map((p) => {
+    const botao = el("button", { onclick: () => abrir(p) }, p.nome);
+    if (p.abertas) botao.append(el("small", { title: "em aberto" }, String(p.abertas)));
+    if (p.slug === atual?.slug) botao.setAttribute("aria-current", "page");
+    return botao;
+  }));
+  $("trazer").hidden = !atual;
+}
+function comeco() {
+  atual = null; menu();
+  $("tela").replaceChildren($("t-comeco").content.cloneNode(true));
+  aoEnviar($("criar"), async () => carregar((await pedir("projetos", { nome: $("nome").value, sobre: $("sobre").value })).slug));
+  $("nome").focus();
+}
+async function abrir(projeto) {
+  atual = projeto; contexto = null; com = new Set(); sem = new Set(); aberta = null;
+  lembrar(projeto.slug); menu();
+  $("tela").replaceChildren($("t-projeto").content.cloneNode(true));
+  $("p-nome").textContent = projeto.nome;
+  $("p-sobre").textContent = projeto.sobre;
+  aoEnviar($("anotar"), () => anotar());
+  aoEnviar($("pedir"), async () => { com = new Set(); sem = new Set(); await montar(); $("saida").scrollIntoView({ block: "nearest" }); });
+  aoEnviar($("voltar"), async () => {
+    const { sugestoes } = await pedir("sugerir", { projeto: atual.slug, texto: $("resposta").value });
+    mostrarSugestoes($("sugestoes"), sugestoes, "Resposta da IA", () => { $("resposta").value = ""; });
+  });
+  for (const id of ["texto", "pedido"]) $(id).addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $(id).form.requestSubmit(); }
+  });
+  $("copiar").onclick = copiar;
+  $("baixar").onclick = baixar;
+  await atualizar();
+}
+async function atualizar() {
+  notas = (await pedir("notas?projeto=" + encodeURIComponent(atual.slug))).notas;
+  atual.abertas = notas.filter((n) => !n.feita && (n.tipo === "tarefa" || n.tipo === "problema")).length;
+  menu(); desenhar();
+}
+
+/* ------------------------------------------------------------ anotações */
+function desenhar() {
+  const presas = new Map((contexto?.escolhidas ?? []).map((n, i) => [n.id, { ...n, i }]));
+  const fora = new Map((contexto?.fora ?? []).map((n) => [n.id, n.motivo]));
+  const grupos = Object.keys(NOMES).map((g) => [g, notas.filter((n) => (n.feita ? "feito" : n.tipo) === g)]).filter(([, l]) => l.length);
+  const itens = [];
+  for (const [grupo, lista] of grupos) {
+    itens.push(el("li", {}, el("h3", {}, NOMES[grupo])));
+    for (const nota of lista) {
+      const presa = presas.get(nota.id);
+      const item = el("li", { className: "nota" + (presa ? " presa" : "") + (nota.feita ? " feita" : "") + (nota.id === ultima ? " nova" : "") });
+      if (presa) item.style.setProperty("--i", presa.i);
+      const no = el("button", { className: "no", onclick: () => prender(nota.id, !presa) });
+      no.setAttribute("aria-pressed", String(Boolean(presa)));
+      no.setAttribute("aria-label", (presa ? "Tirar do contexto: " : "Pôr no contexto: ") + nota.texto.slice(0, 80));
+      item.append(no, nota.id === aberta ? editar(nota) : ler(nota, presa?.motivo ?? fora.get(nota.id)));
+      itens.push(item);
+    }
+  }
+  ultima = null;
+  $("fio").replaceChildren(...itens);
+  $("baixar").hidden = !notas.length;
+  $("fio").parentElement.querySelector(".vazio")?.remove();
+  if (!notas.length) $("fio").after(el("p", { className: "vazio" }, "Guarde a primeira decisão, ou traga as conversas que você já teve com o ChatGPT ou o Claude."));
+}
+function ler(nota, motivo) {
+  const texto = el("button", { className: "texto", onclick: () => { aberta = nota.id; desenhar(); $("mudar-texto").focus(); } }, nota.texto);
+  const detalhe = motivo || (nota.origem ? "De: " + nota.origem : "");
+  if (detalhe) texto.append(el("small", {}, detalhe));
+  return texto;
+}
+function editar(nota) {
+  const caixa = el("div", { className: "editar" });
+  const texto = el("textarea", { id: "mudar-texto", value: nota.texto });
+  texto.setAttribute("aria-label", "Editar anotação");
+  const erro = el("p", { className: "erro" });
+  const fazer = (dados) => async () => {
+    try { await pedir("mudar", { id: nota.id, ...dados() }); aberta = null; await atualizar(); if (contexto) await montar(); }
+    catch (falha) { erro.textContent = falha.message; }
+  };
+  let certeza = false;
+  const apagar = el("button", { type: "button", className: "botao leve" }, "Apagar");
+  apagar.onclick = () => { if (certeza) return fazer(() => ({ apagar: true }))(); certeza = true; apagar.textContent = "Apagar mesmo?"; };
+  const botoes = [el("button", { type: "button", className: "botao", onclick: fazer(() => ({ texto: texto.value })) }, "Salvar")];
+  if (nota.tipo === "tarefa" || nota.tipo === "problema") {
+    botoes.push(el("button", { type: "button", className: "botao leve", onclick: fazer(() => ({ feita: !nota.feita })) }, nota.feita ? "Reabrir" : "Já fiz"));
+  }
+  botoes.push(apagar, el("button", { type: "button", className: "botao leve", onclick: () => { aberta = null; desenhar(); } }, "Cancelar"));
+  caixa.append(texto, el("div", { className: "linha" }, ...botoes), erro);
+  return caixa;
+}
+async function anotar(extra = { conferir: true }) {
+  const tipo = document.querySelector("[name=tipo]:checked").value;
+  const { nota, parecidas } = await pedir("guardar", { projeto: atual.slug, tipo, texto: $("texto").value, ...extra });
+  const troca = $("troca");
+  if (parecidas) {
+    const [antiga] = parecidas;
+    const botao = (nome, classe, mais) => el("button", { type: "button", className: classe, onclick: () => anotar(mais).catch((e) => { $("anotar").querySelector(":scope > .erro").textContent = e.message; }) }, nome);
+    troca.replaceChildren(
+      el("p", {}, antiga.muda ? "Isso muda uma decisão que já existe:" : "Parece com uma decisão que já existe:"),
+      el("p", {}, el("strong", {}, antiga.texto)),
+      el("div", { className: "linha" }, botao("Trocar pela nova", "botao", { troca: antiga.id }), botao("Guardar as duas", "botao leve", {})));
+    troca.hidden = false;
+    return;
+  }
+  troca.hidden = true; $("texto").value = ""; ultima = nota.id;
+  await atualizar(); if (contexto) await montar();
+  $("texto").focus();
+}
+
+/* ------------------------------------------------------------- contexto */
+async function montar() {
+  contexto = await pedir("montar", { projeto: atual.slug, pedido: $("pedido").value, com: [...com], sem: [...sem] });
+  const n = contexto.escolhidas.length;
+  $("saida").hidden = false;
+  $("contexto").textContent = contexto.texto;
+  $("medida").replaceChildren(el("b", {}, String(n)), ` de ${notas.length} ${notas.length === 1 ? "anotação" : "anotações"}. `,
+    `${contexto.tokens.toLocaleString("pt-BR")} tokens; com tudo seriam ${contexto.tokens_tudo.toLocaleString("pt-BR")}.`);
+  $("copiar").textContent = "Copiar";
+  desenhar();
+}
+async function prender(id, por) {
+  (por ? com : sem).add(id); (por ? sem : com).delete(id);
+  const erro = $("pedir").querySelector(".erro");
+  erro.textContent = "";
+  try { await montar(); } catch (falha) { com.delete(id); sem.delete(id); erro.textContent = falha.message; }
+}
+async function copiar() {
+  try { await navigator.clipboard.writeText(contexto.texto); }
+  catch {
+    getSelection().selectAllChildren($("contexto"));
+    if (!document.execCommand("copy")) { $("copiar").textContent = "Aperte Ctrl+C"; return; }
+    getSelection().removeAllRanges();
+  }
+  $("copiar").textContent = "Copiado. Cole na sua IA";
+}
+async function baixar() {
+  const { texto } = await pedir("resumo?projeto=" + encodeURIComponent(atual.slug));
+  const link = el("a", { href: URL.createObjectURL(new Blob([texto], { type: "text/markdown" })), download: atual.slug + ".md" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
+
+/* ------------------------------------------------------------ sugestões */
+function mostrarSugestoes(onde, lista, origem, depois) {
+  if (!lista.length) { onde.replaceChildren(el("p", { className: "sobre" }, "Nada novo para guardar aqui.")); return; }
+  const linhas = lista.map((s, i) => {
+    const marca = el("input", { type: "checkbox", id: onde.id + i, checked: s.certeza >= 0.8 });
+    const tipo = el("select", {}, ...Object.entries(UM).map(([v, nome]) => el("option", { value: v, selected: v === s.tipo }, nome)));
+    tipo.setAttribute("aria-label", "Tipo de: " + s.texto.slice(0, 60));
+    const rotulo = el("label", { htmlFor: marca.id }, s.texto);
+    const caixa = el("div", {}, rotulo, tipo);
+    let troca = null;
+    if (s.troca) {
+      troca = el("input", { type: "checkbox", checked: true });
+      caixa.append(el("label", { className: "trocar" }, troca, el("span", {}, "Trocar a antiga: " + s.troca.texto)));
+    }
+    return { s, marca, tipo, troca, no: el("li", {}, marca, caixa) };
+  });
+  const botao = el("button", { type: "button", className: "botao" });
+  const contar = () => { const n = linhas.filter((l) => l.marca.checked).length; botao.textContent = n ? `Guardar ${n}` : "Marque o que guardar"; botao.disabled = !n; };
+  const erro = el("p", { className: "erro" });
+  linhas.forEach((l) => { l.marca.onchange = contar; });
+  botao.onclick = async () => {
+    botao.disabled = true;
+    try {
+      for (const l of linhas.filter((x) => x.marca.checked)) {
+        await pedir("guardar", { projeto: atual.slug, tipo: l.tipo.value, texto: l.s.texto, veio_de: origem, troca: l.troca?.checked ? l.s.troca.id : null });
+        l.marca.checked = false; l.no.remove();
+      }
+      onde.replaceChildren(); depois?.();
+      await atualizar(); if (contexto) await montar();
+    } catch (falha) { erro.textContent = falha.message; contar(); }
+  };
+  contar();
+  onde.replaceChildren(el("ul", { className: "sugestoes" }, ...linhas.map((l) => l.no)), el("div", { className: "linha" }, botao), erro);
+}
+
+/* ------------------------------------------------------------- importar */
+$("trazer").onclick = () => $("importar").showModal();
+$("fechar").onclick = () => $("importar").close();
+$("arquivo").onchange = async () => {
+  const [arquivo] = $("arquivo").files;
+  if (!arquivo) return;
+  $("importar-erro").textContent = ""; $("importar-lista").replaceChildren(el("p", {}, "Lendo..."));
+  try { listar((await pedir("importar", arquivo)).conversas); }
+  catch (falha) { $("importar-lista").replaceChildren(); $("importar-erro").textContent = falha.message; }
+  $("arquivo").value = "";
+};
+function listar(conversas) {
+  const filtro = el("input", { type: "text", placeholder: `Procurar em ${conversas.length} conversas` });
+  filtro.setAttribute("aria-label", "Procurar conversa");
+  const lista = el("ul", { className: "conversas" });
+  const simples = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const desenha = () => lista.replaceChildren(...conversas.filter((c) => simples(c.titulo).includes(simples(filtro.value))).slice(0, 200).map((c) =>
+    el("li", {}, el("button", { type: "button", onclick: () => separar(c, conversas) }, c.titulo, el("small", {}, `${c.de}, ${c.data.split("-").reverse().join("/")}`)))));
+  filtro.oninput = desenha; desenha();
+  $("importar-lista").replaceChildren(filtro, lista);
+}
+async function separar(conversa, conversas) {
+  $("importar-erro").textContent = "";
+  try {
+    const { sugestoes, titulo } = await pedir("conversa", { projeto: atual.slug, numero: conversa.numero });
+    const caixa = el("div", { id: "da-conversa" });
+    $("importar-lista").replaceChildren(el("button", { type: "button", className: "botao leve", onclick: () => listar(conversas) }, "Voltar às conversas"),
+      el("h3", { style: "margin-top:18px" }, titulo), caixa);
+    mostrarSugestoes(caixa, sugestoes, titulo, () => listar(conversas));
+  } catch (falha) { $("importar-erro").textContent = falha.message; }
+}
+
+$("novo").onclick = comeco;
+carregar().catch((falha) => $("tela").replaceChildren(el("p", { className: "comeco erro" }, falha.message)));
+</script>
+</body>
+</html>
