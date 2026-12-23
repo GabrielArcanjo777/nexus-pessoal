@@ -80,7 +80,7 @@ class Conversas:
         conversa = self._conversa(slug, conversa_id)
         todas = [m for m in self.storage.list("message", scope=conversa.scope) if m.metadata.get("conversa") == conversa.id]
         return [{"id": m.id, "quem": m.metadata.get("quem", "eu"), "texto": m.body, "modelo": m.metadata.get("modelo", ""),
-                 "notas": m.metadata.get("notas", []), "conferir": m.body == CONFERIR, "parada": bool(m.metadata.get("parada")),
+                 "notas": m.metadata.get("notas", []), "skills": m.metadata.get("skills", []), "conferir": m.body == CONFERIR, "parada": bool(m.metadata.get("parada")),
                  "partes": m.metadata.get("partes", []), "junta": m.metadata.get("junta", "")}
                 for m in sorted(todas, key=lambda m: m.metadata.get("ordem", 0))]
 
@@ -134,13 +134,13 @@ class Conversas:
             if conversa is None:
                 conversa = self.caderno.estado.create("session", _titulo(texto), scope=self._escopo(slug), metadata={"caderno": slug})
             if not repetir:
-                self._dizer(conversa, len(antes), "eu", texto, notas=notas)
+                self._dizer(conversa, len(antes), "eu", texto, notas=notas, skills=self.caderno.skills.titulos(slug))
             resposta = self.andando[conversa.id] = Resposta(quem, partes=[Resposta(c.chave) for c in conexoes] if quem == JUNTAS else [])
         threading.Thread(target=self._responder, args=(conexoes, prompt, resposta, conversa.id, len(antes) + 1), daemon=True).start()
         return self.ver(slug, conversa.id)
 
     def preparar(self, slug: str, texto: str, antes: list[dict[str, Any]], *, com=None, sem=None, assunto: bool = True) -> tuple[str, list[str]]:
-        """O texto que vai para a IA: projeto, anotações do assunto, conversa até aqui e a pergunta."""
+        """O texto que vai para a IA: skills ligadas, projeto, anotações do assunto, conversa até aqui e a pergunta."""
         redactor = self.storage.redactor
         texto = redactor.redact(texto)
         # "E com cartão?" sozinho não diz o assunto; a pergunta anterior diz.
@@ -148,7 +148,7 @@ class Conversas:
         busca = " ".join([*perguntas, texto] if assunto else perguntas or [texto])
         escolhidas = {n["id"] for n in self.caderno.montar(slug, busca[-4000:], limite=3000, com=com, sem=sem)["escolhidas"]}
         notas = [n for n in self.caderno.notas(slug) if n["id"] in escolhidas]
-        partes = [self.caderno._texto(self.caderno._projeto(slug), "", notas).strip()]
+        partes = [self.caderno.skills.texto(slug) + self.caderno._texto(self.caderno._projeto(slug), "", notas).strip()]
         if antes:
             falas, sobra, cortou = [], MAX_CONVERSA, False
             for mensagem in reversed(antes):

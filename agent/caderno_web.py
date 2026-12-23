@@ -23,6 +23,7 @@ from .conversa import Conversas
 from .ias import Ias, OpenRouter
 from .obra import Obras
 from .previa import Previas
+from .skills import ver as ver_skill
 
 PAGINA = Path(__file__).resolve().parent / "static" / "caderno.html"
 REDE = PAGINA.with_name("rede.js")
@@ -68,6 +69,10 @@ def handler(storage, vault=None, **opcoes):
             return {"notas": caderno.notas(q.get("projeto", ""))}
         if rota == "resumo":
             return {"texto": caderno.resumo(q.get("projeto", ""))}
+        if rota == "skills":
+            return caderno.skills.lista(caderno._projeto(q.get("projeto", ""))["slug"])
+        if rota == "skill":
+            return ver_skill(q.get("id", ""))
         if rota == "ias":
             return {"ias": ias.situacao()}
         if rota == "conversas":
@@ -93,6 +98,8 @@ def handler(storage, vault=None, **opcoes):
             obras.tirar(slug, lixeira / "construcoes")
             caderno.apagar_projeto(slug, lixeira)
             return {"ok": True}
+        if rota == "skills":
+            return {"ligadas": caderno.skills.ligar(caderno._projeto(slug)["slug"], _lista(d.get("ids")))}
         if rota == "guardar":
             if d.get("conferir"):
                 parecidas = caderno.parecidas(slug, str(d.get("tipo")), str(d.get("texto") or ""))

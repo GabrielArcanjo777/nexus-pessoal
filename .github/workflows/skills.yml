@@ -1,0 +1,41 @@
+name: skills
+
+# Toda segunda compara os guias com os originais. Se algum mudou, abre um PR.
+# Nunca entra sozinho: o texto vai para dentro do pedido às IAs, então alguém lê antes.
+on:
+  schedule:
+    - cron: "17 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  comparar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Trazer os originais
+        run: python scripts/trazer_skills.py "$RUNNER_TEMP/originais" | tee "$RUNNER_TEMP/resumo.txt"
+      - name: Testes
+        run: |
+          pip install -q -e .
+          python -m unittest discover -s tests -p "test_skills.py"
+      - name: Abrir o PR se algo mudou
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add agent/static/skills
+          if git diff --cached --quiet; then echo "Nada mudou."; exit 0; fi
+          ramo="skills-$(date +%Y%m%d)"
+          git switch -c "$ramo"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Skills: versões novas dos originais"
+          git push -f origin "$ramo"
+          { cat "$RUNNER_TEMP/resumo.txt"; echo; echo "Leia o que mudou antes de juntar: esse texto vai para dentro do pedido às IAs."; } > "$RUNNER_TEMP/corpo.md"
+          gh pr create --head "$ramo" --title "Skills: versões novas" --body-file "$RUNNER_TEMP/corpo.md" ||
+            gh issue create --title "Skills: versões novas no ramo $ramo" --body-file "$RUNNER_TEMP/corpo.md"

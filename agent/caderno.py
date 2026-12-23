@@ -25,6 +25,7 @@ from .importers.pipeline import ImportPipeline
 from .memory import MemoryService
 from .models import Entity
 from .retrieval import HybridRetriever, LocalSemanticEmbedding, fold, project_scope, tokens
+from .skills import Skills
 from .state import StateEngine
 from .storage import Storage
 
@@ -118,6 +119,7 @@ class Caderno:
         self.storage = storage
         self.estado = StateEngine(storage)
         self.busca = HybridRetriever(storage)
+        self.skills = Skills(storage.data_dir)
 
     # ---------------------------------------------------------------- projetos
     def projetos(self) -> list[dict[str, Any]]:
@@ -145,6 +147,7 @@ class Caderno:
             fim = "orphaned" if self._interno(entidade) else "deleted"
             if entidade.status != fim:
                 self.estado.update(entidade.id, status=fim)
+        self.skills.esquecer(slug)
         # Contrato no cofre da própria pessoa não é nosso para mover: o projeto fica só arquivado.
         for projeto in project_registry(self.storage):
             if projeto["slug"] == slug and projeto.get("id"):
@@ -307,8 +310,9 @@ class Caderno:
                 continue
             escolhidas.append({**nota, "motivo": motivo})
 
-        texto = self._texto(projeto, pedido, escolhidas)
-        tudo = self._texto(projeto, pedido, notas)
+        guias = self.skills.texto(slug)
+        texto = guias + self._texto(projeto, pedido, escolhidas)
+        tudo = guias + self._texto(projeto, pedido, notas)
         return {"texto": texto, "tokens": tokens_de(texto), "tokens_tudo": tokens_de(tudo),
                 "escolhidas": [{"id": n["id"], "motivo": n["motivo"]} for n in escolhidas], "fora": fora}
 
