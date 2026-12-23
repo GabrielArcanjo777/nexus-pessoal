@@ -23,7 +23,7 @@ from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .conexoes import Falha, Resposta
+from .conexoes import Falha, Resposta, so_o_motivo
 from .conversa import MAX_JUNTAS, MAX_PERGUNTA, Conversas, Ocupada
 from .ias import Ias
 
@@ -33,6 +33,11 @@ MAX_ANEXO = 60_000
 MAX_CONFERIR = 120_000
 ATIVA = {"planejando", "construindo", "conferindo", "consertando"}
 _NOME = re.compile(r"[\w.@()\[\]-][\w .@()\[\]-]*")
+#: Pastas que as ferramentas criam sozinhas. Não são do projeto: não vão para a IA, para o ZIP nem para a próxima versão.
+_DE_FERRAMENTA = {"node_modules", ".git", "__pycache__", ".venv", "venv", ".next", ".idea", ".vscode"}
+#: "resto igual ao de antes": a IA entregou só um pedaço do arquivo.
+_PREGUICA = re.compile(r"^\s*(//|#|/\*+|<!--|\*|--)?\s*(\.{3}|…|\[|\()?\s*(o\s+)?(resto|restante|rest of|remaining|existing|mesmo|same|unchanged)\b[^\n]{0,60}"
+                       r"\b(igual|c[oó]digo|code|arquivo|file|antes|before|mesmo|aqui|here|unchanged|same)\b[^\n]{0,30}$", re.I | re.M)
 _DO_WINDOWS = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.I)
 
 
@@ -149,10 +154,56 @@ def _aponta_para(de: str, alvo: str) -> str | None:
     return "/".join(partes)
 
 
-def conferir_arquivos(arquivos: dict[str, str]) -> list[dict[str, str]]:
-    """O que dá para saber sem executar nada: arquivo vazio, código que não abre e ligação para arquivo que não existe."""
+def _nomes_python(texto: str) -> set[str] | None:
+    """O que um arquivo Python oferece para quem importa. None quando não dá para saber."""
+    try:
+        arvore = ast.parse(texto)
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+    nomes: set[str] = set()
+    for no in ast.walk(arvore):
+        if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            nomes.add(no.name)
+        elif isinstance(no, ast.Name) and isinstance(no.ctx, ast.Store):
+            nomes.add(no.id)
+        elif isinstance(no, (ast.Import, ast.ImportFrom)):
+            nomes |= {(a.asname or a.name).split(".")[0] for a in no.names}
+    return None if "*" in nomes or "__getattr__" in nomes else nomes
+
+
+def _nao_combinam(arquivos: dict[str, str]) -> list[dict[str, str]]:
+    """O erro típico de partes feitas em separado: um arquivo usa um nome que o outro escreveu diferente."""
     problemas = []
-    pastas = {str(p) for nome in arquivos for p in PurePosixPath(nome).parents}
+    tudo = "\n".join(arquivos.values())
+    if any(n.lower().endswith((".html", ".htm")) for n in arquivos):
+        busca = re.compile(r"""getElementById\(\s*['"]([\w-]+)['"]\s*\)|querySelector(?:All)?\(\s*['"]([#.][\w-]+)['"]\s*\)""")
+        so_criam = busca.sub("", tudo)
+        for nome, texto in arquivos.items():
+            if nome.lower().endswith(".css"):
+                continue
+            for m in dict.fromkeys(m[1] or m[2] for m in busca.finditer(texto)):
+                if not re.search(rf"(?<![\w-]){re.escape(m.lstrip('#.'))}(?![\w-])", so_criam):
+                    problemas.append({"arquivo": nome, "o_que": f"Procura {m} na página, e nenhum arquivo cria isso."})
+    modulos = {n[:-3].replace("/", "."): n for n in arquivos if n.endswith(".py")}
+    for nome, texto in arquivos.items():
+        if nome.endswith(".py"):
+            try:
+                pedidos = [n for n in ast.walk(ast.parse(texto)) if isinstance(n, ast.ImportFrom) and not n.level and n.module in modulos]
+            except (SyntaxError, ValueError, RecursionError):
+                continue
+            for pedido in pedidos:
+                tem = _nomes_python(arquivos[modulos[pedido.module]])
+                for a in pedido.names if tem is not None else ():
+                    if a.name != "*" and a.name not in tem and f"{pedido.module}.{a.name}" not in modulos:
+                        problemas.append({"arquivo": nome, "o_que": f"Importa {a.name} de {modulos[pedido.module]}, que não tem isso."})
+    return problemas
+
+
+def conferir_arquivos(arquivos: dict[str, str], outros: Any = ()) -> list[dict[str, str]]:
+    """O que dá para saber sem executar nada. `outros` são arquivos que existem e não são texto, como fotos."""
+    problemas = []
+    todos = {*arquivos, *outros}
+    pastas = {str(p) for nome in todos for p in PurePosixPath(nome).parents}
 
     def anotar(arquivo: str, o_que: str) -> None:
         problemas.append({"arquivo": arquivo, "o_que": o_que})
@@ -181,7 +232,7 @@ def conferir_arquivos(arquivos: dict[str, str]) -> list[dict[str, str]]:
             alvos = [a for a in re.findall(r"(?:from|import|import\(|require\()\s*['\"](\.{1,2}/[^'\"]+)", texto)]
         for alvo in dict.fromkeys(alvos):
             certo = _aponta_para(nome, alvo)
-            if not certo or certo in pastas or any(p + certo in arquivos for p in ("", "public/", "static/")):
+            if not certo or certo in pastas or any(p + certo in todos for p in ("", "public/", "static/")):
                 continue
             if fim in {".html", ".htm", ".css"}:
                 if not PurePosixPath(certo).suffix:  # sem extensão é rota de servidor, não arquivo
@@ -189,7 +240,7 @@ def conferir_arquivos(arquivos: dict[str, str]) -> list[dict[str, str]]:
             elif any(re.sub(r"\.[mc]?jsx?$", "", certo) + s in arquivos for s in (".js", ".ts", ".tsx", ".jsx", ".mjs", ".vue", ".json", "/index.js", "/index.ts", "/index.tsx")):
                 continue
             anotar(nome, f"Aponta para {alvo[:100]}, que não existe no projeto.")
-    return problemas
+    return problemas + _nao_combinam(arquivos)
 
 
 # ------------------------------------------------------------------------- pedidos
@@ -283,17 +334,41 @@ class Obras:
             return obra
         return None
 
+    def _todos(self, slug: str, versao: int) -> dict[str, Path]:
+        """O que está na pasta, inclusive o que a pessoa pôs lá, como uma foto."""
+        pasta, achados = self._da(slug, versao), {}
+        for raiz, pastas, nomes in os.walk(pasta):
+            pastas[:] = sorted(p for p in pastas if p not in _DE_FERRAMENTA)
+            for nome in nomes:
+                arquivo = Path(raiz) / nome
+                if arquivo.is_file() and not arquivo.is_symlink() and nome not in {".DS_Store", "Thumbs.db"}:
+                    achados[unicodedata.normalize("NFC", arquivo.relative_to(pasta).as_posix())] = arquivo
+        return dict(sorted(achados.items()))
+
     def _ler(self, slug: str, versao: int) -> dict[str, str]:
-        pasta = self._da(slug, versao)
-        return {p.relative_to(pasta).as_posix(): p.read_text(encoding="utf-8", errors="replace") for p in sorted(pasta.rglob("*")) if p.is_file()} if pasta.is_dir() else {}
+        """Só os arquivos de texto. Com a trava: ninguém lê um arquivo pela metade."""
+        textos = {}
+        with self.trava:
+            for nome, arquivo in self._todos(slug, versao).items():
+                try:
+                    if arquivo.stat().st_size <= MAX_LETRAS * 4:
+                        texto = arquivo.read_bytes().decode("utf-8")
+                        if "\0" not in texto:
+                            textos[nome] = texto.replace("\r\n", "\n")
+                except (OSError, UnicodeDecodeError):
+                    continue
+        return textos
 
     def _gravar(self, slug: str, versao: int, caminho: str, conteudo: str) -> None:
         pasta = self._da(slug, versao).resolve()
         destino = (pasta / caminho_bom(caminho)).resolve()
         if not destino.is_relative_to(pasta):
             raise ValueError("Caminho fora da pasta.")
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        destino.write_text(conteudo, encoding="utf-8", newline="\n")
+        try:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.write_text(conteudo, encoding="utf-8", newline="\n")
+        except OSError as erro:
+            raise Falha(f"Não consegui gravar {caminho}. Se ele estiver aberto em outro programa, feche e continue.") from erro
 
     # -------------------------------------------------------------------- ver
     def ver(self, slug: str) -> dict[str, Any] | None:
@@ -301,30 +376,29 @@ class Obras:
             obra = self._obra(slug)
             if obra is None:
                 return None
-            arquivos = [{"caminho": n, "letras": len(t)} for n, t in self._ler(slug, obra["versao"]).items()]
+            arquivos = [{"caminho": n} for n in self._todos(slug, obra["versao"])]
             return {**{k: v for k, v in obra.items() if k != "contexto"}, "arquivos": arquivos, "partes": [dict(p) for p in obra["partes"]]}
 
     def arquivo(self, slug: str, caminho: str) -> dict[str, str]:
         obra = self._obra(slug)
-        texto = self._ler(slug, obra["versao"]).get(caminho) if obra else None
-        if texto is None:
+        if obra is None or caminho not in self._todos(slug, obra["versao"]):
             raise KeyError("Arquivo não encontrado.")
-        return {"caminho": caminho, "texto": texto}
+        return {"caminho": caminho, "texto": self._ler(slug, obra["versao"]).get(caminho, "Este arquivo não é de texto. Abra pela pasta.")}
 
     def zip(self, slug: str) -> bytes:
         obra = self._obra(slug)
-        arquivos = self._ler(slug, obra["versao"]) if obra else {}
+        arquivos = self._todos(slug, obra["versao"]) if obra else {}
         if not arquivos:
             raise KeyError("Ainda não tem arquivo.")
         saida = io.BytesIO()
         with zipfile.ZipFile(saida, "w", zipfile.ZIP_DEFLATED) as pacote:
-            for nome, texto in arquivos.items():
-                pacote.writestr(f"{slug}/{nome}", texto)
+            for nome, arquivo in arquivos.items():
+                pacote.write(arquivo, f"{slug}/{nome}")
         return saida.getvalue()
 
     def pasta(self, slug: str) -> Path:
         obra = self._obra(slug)
-        if obra is None or not self._ler(slug, obra["versao"]):
+        if obra is None or not self._todos(slug, obra["versao"]):
             raise KeyError("Ainda não tem arquivo.")
         return self._da(slug, obra["versao"])
 
@@ -348,20 +422,31 @@ class Obras:
             versao = (self._versoes(slug) or [0])[-1] + 1
             nova = self._da(slug, versao)
             if antes and not do_zero and self._da(slug, antes["versao"]).is_dir():
-                shutil.copytree(self._da(slug, antes["versao"]), nova)
+                nova.mkdir(parents=True)
+                for nome, arquivo in self._todos(slug, antes["versao"]).items():
+                    (nova / nome).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(arquivo, nova / nome)
             else:
                 nova.mkdir(parents=True)
             obra = {"versao": versao, "pedido": pedido, "estado": "planejando", "erro": "", "quais": escolhidas, "contexto": contexto, "notas": notas,
-                    "chefe": junta if junta in escolhidas else escolhidas[0], "resumo": "", "combinado": "", "partes": [], "problemas": [], "fora": {}, "veio_de": bool(self._ler(slug, versao))}
+                    "chefe": junta if junta in escolhidas else escolhidas[0], "resumo": "", "combinado": "", "partes": [], "problemas": [], "fora": {}}
             self._comecar(slug, obra, self._planejar)
         return self.ver(slug)
 
-    def construir(self, slug: str) -> dict[str, Any]:
-        """Aprova o plano, ou continua de onde parou. O que já está pronto não é refeito."""
+    def construir(self, slug: str, quais: list[str] | None = None, junta: str = "") -> dict[str, Any]:
+        """Aprova o plano, ou continua de onde parou. O que já está pronto não é refeito.
+
+        `quais` troca as IAs: quem ficou sem crédito no meio pode continuar com outras.
+        """
+        novas = [self.ias.pegar(q).chave for q in dict.fromkeys(quais or [])]
+        if quais and not 2 <= len(novas) <= MAX_JUNTAS:
+            raise ValueError(f"Marque de 2 a {MAX_JUNTAS} IAs.")
         with self.trava:
             obra = self._obra(slug)
             if obra is None or obra["estado"] not in {"plano", "parada"}:
                 raise ValueError("Não tem plano para construir.")
+            if novas:
+                obra |= {"quais": novas, "chefe": junta if junta in novas else novas[0]}
             obra |= {"estado": "construindo", "erro": "", "fora": {}}
             self._comecar(slug, obra, self._construir)
         return self.ver(slug)
@@ -449,7 +534,10 @@ class Obras:
         prontos = self._ler(slug, obra["versao"])
         texto = obra["contexto"]
         if prontos:
+            soltos = [n for n in self._todos(slug, obra["versao"]) if n not in prontos]
             texto += "\n## O que já existe\nO projeto continua destes arquivos. No plano entram só os arquivos novos e os que precisam mudar; os outros ficam como estão.\n\n" + self._anexar(prontos, MAX_ANEXO) + "\n"
+            if soltos:
+                texto += "\nTambém estão na pasta, e não são texto: " + ", ".join(soltos[:60]) + "\n"
         plano = self._tentar(slug, obra, texto + "\n" + PLANEJAR.format(quantas=len(obra["quais"]), partes=MAX_PARTES, arquivos=MAX_ARQUIVOS), lambda r: ler_plano(r, prontos))
         self._mudar(slug, obra, **plano, estado="plano")
 
@@ -471,20 +559,35 @@ class Obras:
                                                           anexos=anexos, arquivos=", ".join(so or parte["arquivos"]), marca=marca)
 
     def _fazer(self, slug: str, obra: dict[str, Any], parte: dict[str, Any], ia: str, conserto: list[str] | None = None, so: list[str] | None = None) -> None:
-        """Uma IA faz uma parte. Só entram os arquivos dela; o que faltar é pedido mais uma vez."""
-        faltam, prontos = list(so or parte["arquivos"]), {}
-        for _ in range(2):
-            marca = "arq-" + secrets.token_hex(4)
-            chegaram = ler_arquivos(self._perguntar(slug, ia, self._pedido(slug, obra, parte, marca, conserto, faltam)), marca)
-            prontos |= {n: t for n, t in chegaram.items() if n in faltam and len(t) <= MAX_LETRAS}
-            faltam = [n for n in faltam if n not in prontos]
-            if not faltam:
-                break
+        """Uma IA faz uma parte. Só entram os arquivos dela, inteiros.
+
+        Resposta tem limite de tamanho: enquanto chega arquivo novo, o resto é pedido de novo. Sem
+        nada novo, tenta mais uma vez só com o primeiro que falta.
+        """
+        faltam, prontos, vazias, bronca = list(so or parte["arquivos"]), {}, 0, ""
+        while faltam and vazias < 2:
+            marca, agora = "arq-" + secrets.token_hex(4), faltam[:1] if vazias else faltam
+            chegaram = ler_arquivos(self._perguntar(slug, ia, self._pedido(slug, obra, parte, marca, conserto, agora) + bronca), marca)
+            meus = {n: t for n, t in chegaram.items() if n in faltam and t.strip() and len(t) <= MAX_LETRAS}
+            pela_metade = [n for n, t in meus.items() if _PREGUICA.search(t)]
+            prontos |= {n: t for n, t in meus.items() if n not in pela_metade}
+            bronca = f"\nVocê resumiu {', '.join(pela_metade)}. Escreva o arquivo inteiro, da primeira à última linha." if pela_metade else ""
+            restam = [n for n in faltam if n not in prontos]
+            vazias = 0 if len(restam) < len(faltam) else vazias + 1
+            faltam = restam
         if faltam:
-            raise Falha(f"O {self.ias.pegar(ia).nome} não entregou {', '.join(faltam)}.")
+            raise Falha(f"O {self.ias.pegar(ia).nome} não entregou {', '.join(faltam)}{' inteiro' if bronca else ''}.")
         with self.trava:
+            antes = self._ler(slug, obra["versao"])
             for nome, texto in prontos.items():
                 self._gravar(slug, obra["versao"], nome, texto)
+            if conserto and len(self._provados(slug, obra)) > len(conferir_arquivos(antes, self._todos(slug, obra["versao"]))):
+                for nome in prontos:  # o conserto quebrou mais do que arrumou: volta como estava
+                    if nome in antes:
+                        self._gravar(slug, obra["versao"], nome, antes[nome])
+
+    def _provados(self, slug: str, obra: dict[str, Any]) -> list[dict[str, str]]:
+        return conferir_arquivos(self._ler(slug, obra["versao"]), self._todos(slug, obra["versao"]))
 
     def _repartir(self, slug: str, obra: dict[str, Any], trabalhos: list[dict[str, Any]], pode, fazer) -> None:
         """Cada IA livre pega o próximo trabalho que já pode ser feito. A que falha sai, e o trabalho dela volta para a fila."""
@@ -519,7 +622,7 @@ class Obras:
                         if isinstance(erro, _Parou):
                             parou.append(erro)
                         else:
-                            obra["fora"][ia] = str(erro) if isinstance(erro, Falha) else f"Algo falhou com o {self.ias.pegar(ia).nome}."
+                            obra["fora"][ia] = so_o_motivo(str(erro)) if isinstance(erro, Falha) else f"Algo falhou com o {self.ias.pegar(ia).nome}."
                             erros.append(obra["fora"][ia])
                     self._salvar(slug, obra)
                     mudou.notify_all()
@@ -534,7 +637,7 @@ class Obras:
         if parou or self.parar_ja[slug].is_set():
             raise _Parou
         if fila:
-            raise Falha(" ".join(dict.fromkeys(erros)) or "Nenhuma IA conseguiu continuar.")
+            raise Falha("\n".join(dict.fromkeys(erros)) or "Nenhuma IA conseguiu continuar.")
 
     def _construir(self, slug: str, obra: dict[str, Any]) -> None:
         def prontas() -> set[str]:
@@ -558,15 +661,15 @@ class Obras:
             except Falha as erro:  # os arquivos da primeira volta continuam valendo; os problemas ficam à vista
                 for parte in obra["partes"]:
                     parte["estado"] = "pronta"
-                self._mudar(slug, obra, estado="pronta", erro=f"Não consegui consertar tudo. {erro}")
+                self._mudar(slug, obra, estado="pronta", erro=f"Não consegui consertar tudo. {erro}")  # `problemas` já está na tela
                 return
         # Depois do conserto, o que ainda dá para provar que está errado aparece para a pessoa.
-        self._mudar(slug, obra, estado="pronta", problemas=conferir_arquivos(self._ler(slug, obra["versao"])))
+        self._mudar(slug, obra, estado="pronta", problemas=self._provados(slug, obra))
 
     def _conferir(self, slug: str, obra: dict[str, Any]) -> list[dict[str, str]]:
         arquivos = self._ler(slug, obra["versao"])
         meus = {n for p in obra["partes"] for n in p["arquivos"]}
-        problemas = [p for p in conferir_arquivos(arquivos) if p["arquivo"] in meus]
+        problemas = [p for p in self._provados(slug, obra) if p["arquivo"] in meus]
 
         def ler(texto: str) -> list[dict[str, str]]:
             lista = _json_de(texto).get("problemas")

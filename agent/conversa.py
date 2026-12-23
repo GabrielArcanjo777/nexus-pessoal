@@ -17,7 +17,7 @@ import time
 from typing import Any
 
 from .caderno import Caderno, _titulo
-from .conexoes import Falha, Resposta
+from .conexoes import Falha, Resposta, so_o_motivo
 from .ias import JUNTAS, NOMES, Ias
 from .models import Entity
 
@@ -188,7 +188,7 @@ class Conversas:
 
         def responder(conexao, parte: Resposta) -> None:
             erro = self._uma(conexao, prompt, parte)
-            parte.erro = parte.erro or erro  # quem estourou o prazo já tem o motivo
+            parte.erro = parte.erro or so_o_motivo(erro)  # quem estourou o prazo já tem o motivo
             parte.fim = True
 
         linhas = [threading.Thread(target=responder, args=par, daemon=True) for par in zip(conexoes, resposta.partes, strict=True)]
@@ -197,7 +197,7 @@ class Conversas:
         self._esperar(linhas, conexoes, resposta)
         prontas = [(c, p) for c, p in zip(conexoes, resposta.partes, strict=True) if not p.erro and not p.parada and p.texto.strip()]
         if not prontas:
-            return "" if resposta.parada else " ".join(dict.fromkeys(p.erro for p in resposta.partes if p.erro)) or "Nenhuma delas respondeu. Tente de novo."
+            return "" if resposta.parada else "\n".join(dict.fromkeys(p.erro for p in resposta.partes if p.erro)) or "Nenhuma delas respondeu. Tente de novo."
         if len(prontas) > 1:
             pedido, nomes = self._pedido_de_juntar(prompt, prontas)
             for conexao, _ in prontas:
@@ -270,7 +270,7 @@ class Conversas:
                 erro = self._juntas(conexoes, prompt, resposta)
             except Exception:  # noqa: BLE001
                 erro = "Algo falhou ao juntar as respostas. Tente de novo."
-            mais = {"junta": resposta.junta, "partes": [{"quem": p.quem, "texto": p.texto.strip(), "modelo": p.modelo, "erro": p.erro} for p in resposta.partes]}
+            mais = {"junta": resposta.junta, "partes": [{"quem": p.quem, "texto": p.texto.strip()[:200_000], "modelo": p.modelo, "erro": p.erro} for p in resposta.partes]}
         else:
             erro = self._uma(conexoes[0], prompt, resposta)
         try:

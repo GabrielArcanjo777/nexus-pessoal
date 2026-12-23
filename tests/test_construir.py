@@ -16,7 +16,7 @@ from agent import caderno_web
 from agent.conexoes import Falha
 from agent.conversa import Conversas, Ocupada
 from agent.ias import Ias
-from agent.obra import Obras, caminho_bom, conferir_arquivos, ler_arquivos, ler_plano
+from agent.obra import _PREGUICA, Obras, caminho_bom, conferir_arquivos, ler_arquivos, ler_plano
 
 PLANO = {"resumo": "Site da loja", "combinado": "A classe do botão é .comprar", "partes": [
     {"id": "1", "titulo": "Página", "fazer": "A página", "arquivos": ["index.html", "README.md"], "depende": []},
@@ -75,6 +75,21 @@ class RegrasTest(unittest.TestCase):
         achados = {(p["arquivo"], p["o_que"].split(",")[0][:22]) for p in conferir_arquivos(ruins)}
         self.assertEqual({a for a, _ in achados}, {"a.html", "public/app.js", "b.py", "c.json", "d.md", "e.css"})
         self.assertEqual(len(achados), 6)
+
+
+    def test_nome_que_um_usa_e_o_outro_nao_tem(self):
+        pagina = '<div id="carrinho" class="lista"></div>'
+        certo = {"i.html": pagina, "a.js": 'document.getElementById("carrinho"); document.querySelectorAll(".lista"); document.querySelector("#novo"); el.id = "novo"; document.querySelector(".a .b")',
+                 "loja.py": "from pedidos import total, Item as I\nfrom flask import Flask\n", "pedidos.py": "total = 1\nclass Item: pass\n"}
+        self.assertEqual(conferir_arquivos(certo), [])
+        errado = conferir_arquivos({**certo, "a.js": 'document.getElementById("cart"); document.querySelector(".list")', "loja.py": "from pedidos import soma\n"})
+        self.assertEqual([p["o_que"].split()[1] for p in errado], ["#cart".lstrip("#"), ".list", "soma"])
+
+    def test_percebe_arquivo_resumido(self):
+        for resumido in ("// ... resto do código continua igual", "# ... rest of the code unchanged", "<!-- mesmo código de antes -->", "/* ... existing code ... */", "// O restante do arquivo permanece igual", "[resto do arquivo igual]"):
+            self.assertTrue(_PREGUICA.search("let a = 1;\n" + resumido + "\n"), resumido)
+        for normal in ("// soma o resto da divisão", "const resto = a % b;", "O resto você paga na entrega.", "# mesmo dia", "return { ...resto, codigo };", "Cobre o restante aqui na loja, no mesmo dia do pedido de bolo e doces."):
+            self.assertFalse(_PREGUICA.search(normal), normal)
 
 
 class ConstruirTest(Base):
@@ -197,9 +212,14 @@ class ConstruirTest(Base):
         self.assertEqual((obra["estado"], [p["estado"] for p in obra["partes"]]), ("parada", ["pronta", "pronta", "espera"]))
         self.assertIn("Acabou o crédito", obra["erro"])
         self.recebeu.clear()
-        self.faz.clear()
-        self.assertEqual(self.construir()["estado"], "pronta")
-        self.assertEqual(self.quantas("construir"), 1)
+        self.faz = {(ia, "construir"): lambda *_: Falha("Acabou o crédito.") for ia in ("gemini", "deepseek")}
+        with self.assertRaises(ValueError):
+            self.obras.construir(self.slug, ["qwen"])
+        self.obras.construir(self.slug, ["qwen", "gemini"], "qwen")  # dá para continuar com outras IAs
+        obra = self.esperar("pronta", "parada")
+        self.assertEqual((obra["estado"], obra["chefe"], obra["partes"][2]["quem"]), ("pronta", "qwen", "qwen"))
+        self.assertNotIn("deepseek", {ia for ia, _, _ in self.recebeu})
+        self.assertLessEqual(self.quantas("construir"), 2)
 
     def test_o_que_nao_encaixa_volta_para_a_dona(self):
         self.feitos["index.html"] = '<script src="js/carrinho.js"></script>'
@@ -236,6 +256,48 @@ class ConstruirTest(Base):
         self.assertEqual((obra["versao"], {a["caminho"] for a in obra["arquivos"]}), (2, set(FEITOS)))
         self.assertIn("red", self.obras.arquivo(self.slug, "css/site.css")["texto"])
         self.assertIn("pink", (self.dados / "obras" / self.slug / "v1" / "arquivos" / "css" / "site.css").read_text())
+
+    def test_foto_da_pessoa_fica_e_pasta_de_ferramenta_nao(self):
+        self.planejar()
+        self.construir()
+        foto, pasta = bytes(range(256)) * 40, self.obras.pasta(self.slug)
+        (pasta / "foto.png").write_bytes(foto)
+        (pasta / "node_modules" / "a").mkdir(parents=True)
+        (pasta / "node_modules" / "a" / "i.js").write_text("x")
+        self.feitos["index.html"] = FEITOS["index.html"] + '<img src="foto.png">\n'
+        self.recebeu.clear()
+        self.planejar("Põe a foto")
+        self.assertIn("não são texto: foto.png", self.recebeu[0][2])
+        self.assertNotIn("\ufffd", self.recebeu[0][2])
+        obra = self.construir()
+        self.assertEqual((obra["problemas"], {a["caminho"] for a in obra["arquivos"]}), ([], {*FEITOS, "foto.png"}))
+        with zipfile.ZipFile(io.BytesIO(self.obras.zip(self.slug))) as pacote:
+            self.assertEqual(pacote.read(f"{self.slug}/foto.png"), foto)
+        self.assertIn("não é de texto", self.obras.arquivo(self.slug, "foto.png")["texto"])
+
+    def test_arquivo_resumido_volta(self):
+        def resume(texto, _r):
+            inteiro = "Escreva o arquivo inteiro" in texto
+            return entregar(texto, {n: FEITOS[n] if inteiro or n != "js/pedido.js" else "const a = 1;\n// ... resto do código continua igual\n" for n in pedidos_de(texto)})
+        self.faz["construir"] = resume
+        self.planejar()
+        self.assertEqual(self.construir()["estado"], "pronta")
+        self.assertEqual(self.obras.arquivo(self.slug, "js/pedido.js")["texto"], FEITOS["js/pedido.js"])
+
+    def test_resposta_que_nao_cabe_vem_aos_poucos(self):
+        muitos = {f"a{i}.txt": f"texto {i}\n" for i in range(7)}
+        self.plano = [{"resumo": "", "combinado": "", "partes": [{"id": "1", "titulo": "T", "fazer": "f", "arquivos": list(muitos), "depende": []}]}]
+        self.faz["construir"] = lambda texto, _r: entregar(texto, {n: muitos[n] for n in pedidos_de(texto)[:2]})
+        self.planejar()
+        self.assertEqual({a["caminho"] for a in self.construir()["arquivos"]}, set(muitos))
+        self.assertEqual(self.quantas("construir"), 4)
+
+    def test_conserto_que_piora_e_desfeito(self):
+        self.revisao = [[{"arquivo": "index.html", "o_que": "x"}]]
+        self.faz["consertar"] = lambda texto, _r: entregar(texto, {n: '<script src="nada.js"></script>' for n in pedidos_de(texto)})
+        self.planejar()
+        self.assertEqual(self.construir()["problemas"], [])
+        self.assertEqual(self.obras.arquivo(self.slug, "index.html")["texto"], FEITOS["index.html"])
 
     def test_parar_fechar_e_continuar(self):
         def presa(_texto, resposta):
@@ -293,9 +355,9 @@ class RotasConstruirTest(Servidor):
         self.assertNotIn("contexto", obra)
         pasta = self.dados / "obras" / "loja" / "v1" / "arquivos"
         (pasta / "a.txt").write_text("oi")
-        with mock.patch.object(caderno_web, "_abrir_pasta") as abrir:
+        with mock.patch.object(caderno_web, "abrir_fora") as abrir:
             self.assertEqual(self.pedir("POST", "/api/caderno/obra-pasta", {"projeto": "loja"})[0], 200)
-        abrir.assert_called_once_with(pasta)
+        abrir.assert_called_once_with(str(pasta.resolve()))  # a pasta temporária tem dois nomes no Mac e no Windows
 
 
 if __name__ == "__main__":

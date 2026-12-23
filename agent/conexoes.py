@@ -12,6 +12,7 @@ from __future__ import annotations
 import atexit
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +37,11 @@ class Falha(RuntimeError):
     """Erro que a pessoa entende e consegue resolver."""
 
 
+def so_o_motivo(erro: str) -> str:
+    """Sem os conselhos que só valem para a conversa com uma IA. Quando são várias, eles se repetem."""
+    return re.sub(r" (Continue a mesma conversa|Espere um pouco ou continue|Confira se copiou inteira)[^.]*\.", "", erro)
+
+
 def _ambiente() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k not in _CHAVES}
     env["PATH"] = _pastas()  # o Codex instalado pelo npm precisa achar o Node
@@ -57,6 +63,15 @@ def _pastas() -> str:
         if roaming:
             extras.append(Path(roaming) / "npm")
     return os.pathsep.join([os.environ.get("PATH", ""), *map(str, extras)])
+
+
+def abrir_fora(alvo: str) -> None:
+    """Abre um endereço no navegador ou uma pasta no gerenciador de arquivos, com as bibliotecas do sistema."""
+    if os.name == "nt":
+        os.startfile(alvo)  # noqa: S606
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", alvo], env=_ambiente(), stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 #: No Windows, cada programa de texto abriria uma janela preta por cima do NEXUS.

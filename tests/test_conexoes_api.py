@@ -567,7 +567,7 @@ class RotasIasTest(Servidor):
         self.assertEqual(self.pedir("POST", "/api/caderno/chave", {"ia": "gemini", "chave": CHAVE}, Origin="http://site.mau")[0], 403)
 
     def test_volta_do_login(self):
-        with mock.patch.object(caderno_web.webbrowser, "open") as abriu:
+        with mock.patch.object(caderno_web, "abrir_fora") as abriu:
             status, corpo = self.pedir("POST", "/api/caderno/entrar", {"ia": "openrouter"})
         endereco = json.loads(corpo)["endereco"]
         abriu.assert_called_once_with(endereco)
@@ -577,6 +577,10 @@ class RotasIasTest(Servidor):
         self.assertEqual(status, 400)
         self.assertNotIn("<script>", corpo)
         self.assertEqual(self.pedir("GET", "/volta/x?code=x", Host="site.mau")[0], 403)
+
+    def test_erro_aparece_no_formulario_e_nao_no_painel_da_chave(self):
+        """O painel da chave tem um campo de erro próprio, escondido depois que a pessoa conecta."""
+        self.assertNotIn('$("pedir").querySelector(".erro")', caderno_web.PAGINA.read_text(encoding="utf-8"))
 
     def test_a_tela_conhece_as_mesmas_ias(self):
         pagina = caderno_web.PAGINA.read_text(encoding="utf-8")

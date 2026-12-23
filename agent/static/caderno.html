@@ -46,7 +46,7 @@ h2 { font-size: 1.375rem; }
 textarea, input[type=text], input[type=password], select { width: 100%; padding: 10px 12px; background: #fff; border: 1.5px solid var(--campo); border-radius: 4px; }
 textarea { display: block; min-height: 78px; resize: vertical; }
 label { display: block; font-weight: 600; margin-bottom: 4px; }
-.erro { margin: 8px 0 0; color: var(--erro); }
+.erro { margin: 8px 0 0; color: var(--erro); white-space: pre-line; }
 
 .tipos { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 22px 0 8px; border: 0; padding: 0; }
 .tipos label { margin: 0; font-weight: 400; cursor: pointer; padding: 8px 0 6px; border-bottom: 3px solid transparent; color: var(--apagado); }
@@ -388,7 +388,7 @@ function comeco() {
 }
 const NO_IA = (id) => ({ id, tipo: "ia", nome: NOME_IA[id] });
 async function abrir(projeto) {
-  atual = projeto; rede = null; obra = null; clearTimeout(vigiaObra); clearTimeout(vigia); clearTimeout(espera); conversa = null; contexto = null; com = new Set(); sem = new Set(); aberta = null;
+  atual = projeto; rede = null; obra = null; andandoAntes = false; clearTimeout(vigiaObra); clearTimeout(vigia); clearTimeout(espera); conversa = null; contexto = null; com = new Set(); sem = new Set(); aberta = null;
   lembrar(projeto.slug); menu();
   $("tela").replaceChildren($("t-projeto").content.cloneNode(true));
   $("p-nome").textContent = projeto.nome;
@@ -424,7 +424,7 @@ async function abrir(projeto) {
     if (Date.now() - certeza > 4000) { certeza = Date.now(); botao.textContent = "Apagar mesmo?"; setTimeout(() => { botao.textContent = "Apagar"; }, 4000); return; }
     certeza = 0; botao.textContent = "Apagar";
     try { await pedir("apagar-conversa", { projeto: atual.slug, id: conversa.id }); const lista = await listarConversas(); lista.length ? await verConversa(lista[0].id) : mostrar(null); }
-    catch (falha) { $("pedir").querySelector(".erro").textContent = falha.message; }
+    catch (falha) { erroDoPedido().textContent = falha.message; }
   };
   $("parar").onclick = () => quem() === "construir" ? pedir("obra-parar", { projeto: atual.slug }) : pedir("parar", { projeto: atual.slug, id: conversa.id });
   $("nova-conversa").onclick = () => { mostrar(null); $("pedido").focus(); };
@@ -569,7 +569,7 @@ async function prender(id, por) {
     contexto = { escolhidas: por ? [...antes, { id, motivo: "vai na próxima pergunta" }] : antes, fora: [] };
     return desenhar();
   }
-  const erro = $("pedir").querySelector(".erro");
+  const erro = erroDoPedido();
   erro.textContent = "";
   try { await montar(); } catch (falha) { com.delete(id); sem.delete(id); erro.textContent = falha.message; }
 }
@@ -596,6 +596,8 @@ async function baixar() {
 /* ------------------------------------------------- conversa com as IAs */
 const NOME_IA = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", deepseek: "DeepSeek", qwen: "Qwen", grok: "Grok", openrouter: "OpenRouter", ollama: "Ollama" };
 const nomeDe = (id) => id === "juntas" ? "Em conjunto" : id === "construir" ? "Construir" : NOME_IA[id] ?? "NEXUS";
+/** O campo de erro do formulário, não o do painel da chave, que fica escondido. */
+const erroDoPedido = () => $("pedir").querySelector(":scope > .erro");
 const quem = () => document.querySelector("[name=ia]:checked")?.value ?? "outra";
 /** Antes da primeira resposta do servidor, as duas de fábrica. */
 const ligadas = () => Object.keys(NOME_IA).filter((id) => Object.keys(ias).length ? ias[id]?.ligada : ["claude", "chatgpt", "openrouter"].includes(id));
@@ -654,7 +656,7 @@ function desenharIas() {
 async function trocarModelo(modelo) {
   const ia = quem();
   try { await pedir("modelo", { ia, modelo }); ias[ia].modelo = modelo; if (quem() === ia) $("modelo-busca").value = modelo; }
-  catch (falha) { $("pedir").querySelector(".erro").textContent = falha.message; }
+  catch (falha) { erroDoPedido().textContent = falha.message; }
 }
 async function escolherIas() {
   $("escolher-erro").textContent = "";
@@ -695,7 +697,7 @@ function trocarIa() {
   $("saida").hidden = quem() !== "outra" || !$("contexto").textContent;
   $("enviar").textContent = construir ? "Montar o plano" : ia || conjunto ? "Perguntar" : "Montar contexto";
   $("conta").textContent = ia?.conta === "chave" ? "Sua conta usa chave de API: cobra por pergunta." : "";
-  $("pedir").querySelector(".erro").textContent = "";
+  erroDoPedido().textContent = "";
   $("linha-modelo").hidden = !pronta || !ia?.modelos?.length;
   if (!$("linha-modelo").hidden) {
     const marca = ia.chave + ia.tipo + ia.modelos.length;
@@ -787,7 +789,7 @@ async function irPara(id) {
   marcarIa(id); lembrar(id, "ia"); trocarIa();
 }
 /* ----------------------------------------- várias IAs, um projeto só */
-let obra = null, vigiaObra = 0;
+let obra = null, vigiaObra = 0, andandoAntes = false;
 const ESTADO_OBRA = { planejando: "Dividindo o trabalho", plano: "O plano", construindo: "Construindo", conferindo: "Conferindo se tudo encaixa", consertando: "Consertando o que não encaixou", pronta: "Pronto", parada: "Parou no meio", falhou: "Não deu certo" };
 const ANDANDO = new Set(["planejando", "construindo", "conferindo", "consertando"]);
 async function planejarObra() {
@@ -803,32 +805,35 @@ function mostrarObra(nova) {
   clearTimeout(vigiaObra);
   const antes = new Map((obra?.versao === nova?.versao ? obra?.partes ?? [] : []).map((p) => [p.id, p.estado]));
   obra = nova;
-  const andando = Boolean(nova) && ANDANDO.has(nova.estado);
+  const andando = Boolean(nova) && ANDANDO.has(nova.estado), acabou = andandoAntes && !andando;
+  andandoAntes = andando;
   $("parar").hidden = !andando; $("enviar").hidden = andando; $("juntas").hidden = andando;
   $("mesa").classList.remove("com-conversa");
   $("linha-zero").hidden = andando || !nova?.arquivos.length;
   $("pedido").placeholder = nova?.arquivos.length ? "O que mudar no projeto" : "Site da loja com cardápio, carrinho e pedido pelo WhatsApp";
+  if (andando) { $("escrever").hidden = false; $("ligar").hidden = true; }  // Parar tem de estar sempre à mão
   $("pedido").hidden = andando; $("pedir").querySelector("h2").hidden = andando;
   if (rede) for (const p of nova?.partes ?? []) if (p.estado === "fazendo" && antes.get(p.id) !== "fazendo") rede.perguntar(nova.notas, p.quem, rede.agora());
   desenharObra();
+  if (acabou && nova && (nova.erro || Object.keys(nova.fora).length)) verIas().catch(() => {});  // alguma pode ter perdido a chave
   // Se o servidor sumir, para de perguntar e diz por quê.
-  if (andando) vigiaObra = setTimeout(() => verObra().catch((falha) => { $("pedir").querySelector(".erro").textContent = falha.message; }), 900);
+  if (andando) vigiaObra = setTimeout(() => verObra().catch((falha) => { erroDoPedido().textContent = falha.message; }), 900);
 }
 function desenharObra() {
   const caixa = $("obra"), marca = JSON.stringify(obra);
-  if (caixa.dataset.marca === marca) return;
-  caixa.dataset.marca = marca;
+  if (caixa.marca === marca) return;
+  caixa.marca = marca;
   if (!obra) return caixa.replaceChildren();
   const abertos = new Set([...caixa.querySelectorAll("details[open]")].map((d) => d.dataset.caminho));
-  const { estado, partes, arquivos, problemas, erro, fora } = obra, mandar = (rota) => async () => mostrarObra((await pedir(rota, { projeto: atual.slug })).obra);
+  const { estado, partes, arquivos, problemas, erro, fora } = obra, construir = async () => mostrarObra((await pedir("obra-construir", { projeto: atual.slug, ...juntas() })).obra);
   const botao = (nome, fazer, classe = "botao") => { const b = acao(nome, fazer); b.className = classe; return b; };
   const itens = partes.map((p) => {
     const li = el("li", { className: p.estado }, el("div", { className: "parte-titulo" }, el("h3", {}, p.titulo), p.quem ? el("span", { className: "quem" }, `${NOME_IA[p.quem]}${p.estado === "fazendo" ? " fazendo" : ""}`) : ""), el("small", {}, p.arquivos.join(", ")));
     return li;
   });
   const fim = el("div", { className: "linha" });
-  if (estado === "plano") fim.append(botao("Construir", mandar("obra-construir")));
-  if (estado === "parada") fim.append(botao("Continuar", mandar("obra-construir")));
+  if (estado === "plano") fim.append(botao("Construir", construir));
+  if (estado === "parada") fim.append(botao("Continuar", construir));
   if (arquivos.length && !ANDANDO.has(estado) && estado !== "plano") fim.append(
     botao("Abrir a pasta", () => pedir("obra-pasta", { projeto: atual.slug }), estado === "pronta" ? "botao" : "botao leve"), botao("Baixar ZIP", baixarObra, "botao leve"));
   const lista = el("ul", { className: "arquivos" }, ...arquivos.map((a) => {
@@ -876,7 +881,7 @@ function mostrar(dados) {
 async function acompanhar(id) {
   const antes = conversa?.andamento?.junta;
   try { if (conversa?.id === id) await verConversa(id); }
-  catch (falha) { if (conversa?.id === id) $("pedir").querySelector(".erro").textContent = falha.message; return; }
+  catch (falha) { if (conversa?.id === id) erroDoPedido().textContent = falha.message; return; }
   const agora = conversa?.id === id && conversa.andamento;
   if (agora?.junta && agora.junta !== antes && rede) for (const p of agora.partes) if (p.estado === "pronta" && p.quem !== agora.junta) rede.passar(p.quem, agora.junta, rede.agora());
   if (conversa?.id === id && conversa.andamento?.erro) verIas().catch(() => {});
@@ -898,7 +903,7 @@ async function perguntar(mais) {
 function acao(nome, fazer) {
   const botao = el("button", { type: "button", className: "miudo" }, nome);
   botao.onclick = async () => {
-    const erro = $("pedir").querySelector(".erro");
+    const erro = erroDoPedido();
     erro.textContent = ""; botao.disabled = true;
     try { await fazer(botao); } catch (falha) { erro.textContent = falha.message; } finally { botao.disabled = false; }
   };
