@@ -13,6 +13,7 @@ import json
 import re
 import zipfile
 from collections.abc import Iterator
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ TITULOS = {"decisao": "Já decidido", "problema": "Problemas em aberto", "tarefa
            "informacao": "O que você precisa saber", "feito": "Já feito"}
 MAX_TEXTO = 8000
 MAX_COLADO = 200_000
+MAX_ABERTO = 1 << 30  # conversas já descompactadas; texto comprime umas 10 vezes, bomba comprime mil
 #: Abaixo disto a anotação não fala do assunto do pedido.
 RELEVANTE = 0.16
 #: Duas anotações iguais na prática: só uma entra no contexto.
@@ -56,6 +58,19 @@ ASSUNTOS = [set(grupo.split()) for grupo in (
     "estudar estudo prova curso certificado materia aula revisar",
     "documento contrato papelada cartorio processo advogado",
 )]
+
+
+_VETOR = LocalSemanticEmbedding()
+
+
+@lru_cache(maxsize=4096)
+def _raizes(texto: str) -> frozenset[str]:
+    return frozenset(t[:6] for t in tokens(texto))
+
+
+@lru_cache(maxsize=4096)
+def _vetor(texto: str):
+    return _VETOR.embed(texto)
 
 
 def _do_dia_a_dia(palavras: set[str]) -> set[str]:
@@ -79,7 +94,6 @@ class Caderno:
         self.storage = storage
         self.estado = StateEngine(storage)
         self.busca = HybridRetriever(storage)
-        self.vetor = LocalSemanticEmbedding()
 
     # ---------------------------------------------------------------- projetos
     def projetos(self) -> list[dict[str, Any]]:
@@ -164,11 +178,17 @@ class Caderno:
             mudancas["status"] = fim if feita else "active"
         return self._nota(self.estado.update(entidade.id, **mudancas)) if mudancas else self._nota(entidade)
 
-    def _semelhanca(self, um: str, outro: str) -> float:
-        """Mistura das duas medidas: palavras em comum e o vetor local (acento, plural, sinônimo)."""
-        a, b = {t[:6] for t in tokens(um)}, {t[:6] for t in tokens(outro)}
+    @staticmethod
+    def _semelhanca(um: str, outro: str, minimo: float = 0.0) -> float:
+        """Mistura das duas medidas: palavras em comum e o vetor local (acento, plural, sinônimo).
+
+        Se só as palavras já mostram que não chega em `minimo`, para antes da conta cara.
+        """
+        a, b = _raizes(um), _raizes(outro)
         comuns = len(a & b) / min(len(a), len(b)) if a and b else 0.0
-        return 0.5 * comuns + 0.5 * max(0.0, self.vetor.similarity(self.vetor.embed(um), self.vetor.embed(outro)))
+        if 0.5 * comuns + 0.5 < minimo:
+            return 0.0
+        return 0.5 * comuns + 0.5 * max(0.0, _VETOR.similarity(_vetor(um), _vetor(outro)))
 
     def parecidas(self, slug: str, tipo: str, texto: str) -> list[dict[str, Any]]:
         """Decisões do mesmo assunto. `muda` avisa que o número ou o sim/não é diferente."""
@@ -234,12 +254,12 @@ class Caderno:
             if nota["id"] in sem:
                 continue
             manual = nota["id"] in com
-            if not manual and any(self._semelhanca(nota["texto"], outra["texto"]) >= REPETIDA for outra in escolhidas):
-                fora.append({"id": nota["id"], "motivo": "repete outra anotação"})
-                continue
             texto = self._texto(projeto, pedido, [*escolhidas, nota])
             if not manual and tokens_de(texto) > limite:
                 fora.append({"id": nota["id"], "motivo": "não coube no limite"})
+                continue
+            if not manual and any(self._semelhanca(nota["texto"], outra["texto"], REPETIDA) >= REPETIDA for outra in escolhidas):
+                fora.append({"id": nota["id"], "motivo": "repete outra anotação"})
                 continue
             escolhidas.append({**nota, "motivo": motivo})
 
@@ -281,7 +301,7 @@ class Caderno:
         existentes = [n["texto"] for n in self.notas(slug)]
         saida: list[dict[str, Any]] = []
         for item in extrair(colado):
-            repetida = any(self._semelhanca(item["texto"], t) >= REPETIDA for t in [*existentes, *(s["texto"] for s in saida)])
+            repetida = any(self._semelhanca(item["texto"], t, REPETIDA) >= REPETIDA for t in [*existentes, *(s["texto"] for s in saida)])
             if not repetida:
                 antiga = next((p for p in self.parecidas(slug, item["tipo"], item["texto"]) if p["muda"]), None)
                 saida.append({**item, "troca": {"id": antiga["id"], "texto": antiga["texto"]} if antiga else None})
@@ -367,6 +387,9 @@ def _json_do_arquivo(caminho: Path) -> Iterator[Any]:
             nomes = sorted(n for n in pacote.namelist() if re.search(r"(^|/)conversations[^/]*\.json$", n))
             if not nomes:
                 raise ValueError("Esse ZIP não tem as conversas. Use o arquivo que o ChatGPT ou o Claude manda por e-mail.")
+            tamanhos = [pacote.getinfo(nome) for nome in nomes]
+            if sum(t.file_size for t in tamanhos) > MAX_ABERTO or any(t.file_size > 200 * max(t.compress_size, 5000) for t in tamanhos):
+                raise ValueError("Esse ZIP abre num tamanho fora do normal. Peça a exportação de novo.")
             for nome in nomes:
                 with pacote.open(nome) as fluxo:
                     yield json.loads(fluxo.read().decode("utf-8", "replace"))

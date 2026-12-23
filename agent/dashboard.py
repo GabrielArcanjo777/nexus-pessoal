@@ -18,6 +18,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 HERO_IMAGE = STATIC_DIR / "nexus-mountain.jpg"
 FONT_DIR = STATIC_DIR / "fonts"
 FONT_ASSETS = {
+    "/assets/fonts/fio.woff2": (FONT_DIR / "fio.woff2", "font/woff2"),
     "/assets/fonts/ga-arco-bold.woff2": (FONT_DIR / "ga-arco-bold.woff2", "font/woff2"),
     "/assets/fonts/ga-arco-medium.woff2": (FONT_DIR / "ga-arco-medium.woff2", "font/woff2"),
     "/assets/fonts/ibm-plex-sans-latin.woff2": (FONT_DIR / "ibm-plex-sans-latin.woff2", "font/woff2"),
@@ -1246,6 +1247,13 @@ def handler(storage: Storage, vault: str | Path | None = None, provider_registry
         return str(resolver or "local")
 
     class DashboardHandler(BaseHTTPRequestHandler):
+        def end_headers(self) -> None:
+            # Em toda resposta: outro site não pode abrir o painel numa moldura escondida e fazer
+            # a pessoa clicar nele, nem carregar o que ele serve.
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            super().end_headers()
+
         def _send(self, body: bytes, content_type: str, status: int = 200) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
@@ -1253,7 +1261,7 @@ def handler(storage: Storage, vault: str | Path | None = None, provider_registry
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
+            self.send_header("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -2037,6 +2045,7 @@ class ExclusiveHTTPServer(ThreadingHTTPServer):
 
     allow_reuse_address = False
     daemon_threads = True
+    request_queue_size = 64  # com o padrão de 5, uma rajada de pedidos da própria tela era recusada
 
     def server_bind(self) -> None:
         exclusivo = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
