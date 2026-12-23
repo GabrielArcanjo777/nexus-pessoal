@@ -104,6 +104,11 @@ label { display: block; font-weight: 600; margin-bottom: 4px; }
 .cabeca { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
 .cabeca .miudo { flex: none; margin: 0; font-weight: 400; }
 .botao.perigo { background: var(--erro); }
+#previa { width: min(1240px, 96vw); max-width: none; height: 94vh; max-height: none; padding: 18px; }
+#previa[open] { display: flex; flex-direction: column; }
+#previa iframe { display: block; flex: 1; width: 100%; min-height: 0; margin-top: 14px; border: 1px solid var(--linha); background: #fff; }
+#previa-erros ul { max-height: 18vh; overflow: auto; margin: 4px 0 12px; padding-left: 20px; overflow-wrap: anywhere; }
+#previa-erros p { margin: 14px 0 0; }
 .curta { width: min(460px, 94vw); }
 .miudo:hover { text-decoration-thickness: 2px; }
 .com-conversa #pedir { position: sticky; bottom: -40px; margin: 0 -26px -40px; padding: 14px 26px 22px; background: var(--lilas); border-top: 1px solid var(--linha); }
@@ -237,6 +242,12 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
   <p class="erro" id="importar-erro" role="alert"></p>
   <div id="importar-lista"></div>
   <div class="linha"><button class="botao leve" id="fechar">Fechar</button></div>
+</dialog>
+
+<dialog id="previa" aria-labelledby="previa-titulo">
+  <div class="cabeca"><h2 id="previa-titulo"></h2><button type="button" class="botao leve" id="previa-fechar">Fechar</button></div>
+  <iframe id="previa-tela" title="Site construído" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
+  <div id="previa-erros" role="status" hidden><p>Deu erro ao rodar:</p><ul></ul><button type="button" class="botao" id="previa-conserto">Pedir conserto</button></div>
 </dialog>
 
 <dialog id="apagar" class="curta" aria-labelledby="apagar-titulo">
@@ -847,7 +858,8 @@ function desenharObra() {
   if (estado === "plano") fim.append(botao("Construir", construir));
   if (estado === "parada") fim.append(botao("Continuar", construir));
   if (arquivos.length && !ANDANDO.has(estado) && estado !== "plano") fim.append(
-    botao("Abrir a pasta", () => pedir("obra-pasta", { projeto: atual.slug }), estado === "pronta" ? "botao" : "botao leve"), botao("Baixar ZIP", baixarObra, "botao leve"));
+    obra.pagina ? botao("Ver funcionando", abrirPrevia, estado === "pronta" ? "botao" : "botao leve") : "",
+    botao("Abrir a pasta", () => pedir("obra-pasta", { projeto: atual.slug }), estado === "pronta" && !obra.pagina ? "botao" : "botao leve"), botao("Baixar ZIP", baixarObra, "botao leve"));
   const lista = el("ul", { className: "arquivos" }, ...arquivos.map((a) => {
     const texto = el("pre", { tabIndex: 0 }), dobra = el("details", { open: abertos.has(a.caminho) }, el("summary", {}, a.caminho), texto);
     dobra.dataset.caminho = a.caminho;
@@ -860,6 +872,22 @@ function desenharObra() {
     erro ? el("p", { className: "erro", style: "margin:0 0 12px" }, erro) : "", ...(estado === "pronta" || ANDANDO.has(estado) ? saiu : []),
     problemas.length && estado === "pronta" ? el("div", {}, el("p", {}, "Ainda não encaixa:"), el("ul", {}, ...problemas.map((q) => el("li", {}, `${q.arquivo}: ${q.o_que}`)))) : "",
     el("ol", { className: "conversa" }, ...itens), fim, arquivos.length && estado !== "plano" ? lista : "");
+}
+/** O site roda em outra porta: não alcança esta página. O que chega dele é só texto de erro. */
+async function abrirPrevia() {
+  const tela = $("previa"), quadro = $("previa-tela"), aviso = $("previa-erros"), erros = new Set();
+  const endereco = new URL((await pedir("obra-previa", { projeto: atual.slug })).endereco);
+  const ouvir = (e) => {
+    if (e.source !== quadro.contentWindow || e.origin !== endereco.origin || e.data?.nexus !== "erro" || erros.size >= 8) return;
+    erros.add(String(e.data.texto).slice(0, 300));
+    aviso.hidden = false; aviso.querySelector("ul").replaceChildren(...[...erros].map((t) => el("li", {}, t)));
+  };
+  $("previa-titulo").textContent = atual.nome; aviso.hidden = true;
+  addEventListener("message", ouvir);
+  tela.onclose = () => { removeEventListener("message", ouvir); quadro.src = "about:blank"; };
+  $("previa-fechar").onclick = () => tela.close();
+  $("previa-conserto").onclick = () => { tela.close(); $("pedido").value = "Conserte o que dá erro ao abrir:\n" + [...erros].join("\n"); setTimeout(() => $("pedido").focus()); };
+  quadro.src = endereco.href; tela.showModal();
 }
 async function baixarObra() {
   const resposta = await fetch("/api/caderno/obra.zip?projeto=" + encodeURIComponent(atual.slug));

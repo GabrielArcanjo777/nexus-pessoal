@@ -5,7 +5,7 @@ impede uma de estragar o trabalho da outra não é o pedido feito a elas, é a r
 cada arquivo tem uma dona só, e o que uma IA mandar fora dos arquivos dela é recusado.
 
 As IAs só devolvem texto. Quem grava é o NEXUS, dentro da pasta da construção, e nada do
-que elas escrevem é executado. Cada construção é uma versão nova; a anterior não muda.
+que elas escrevem é executado aqui; a prévia roda no navegador, isolada (`previa.py`). Cada construção é uma versão nova; a anterior não muda.
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from typing import Any
 from .conexoes import Falha, Resposta, so_o_motivo
 from .conversa import MAX_JUNTAS, MAX_PERGUNTA, Conversas, Ocupada
 from .ias import Ias
+from .previa import pagina_de
 
 MAX_PARTES, MAX_ARQUIVOS, MAX_LETRAS = 10, 40, 400_000
 #: Letras de arquivos prontos que acompanham um pedido.
@@ -378,13 +379,22 @@ class Obras:
             if obra is None:
                 return None
             arquivos = [{"caminho": n} for n in self._todos(slug, obra["versao"])]
-            return {**{k: v for k, v in obra.items() if k != "contexto"}, "arquivos": arquivos, "partes": [dict(p) for p in obra["partes"]]}
+            return {**{k: v for k, v in obra.items() if k != "contexto"}, "arquivos": arquivos, "pagina": None if obra["estado"] in ATIVA else pagina_de(self._ler(slug, obra["versao"])), "partes": [dict(p) for p in obra["partes"]]}
 
     def arquivo(self, slug: str, caminho: str) -> dict[str, str]:
         obra = self._obra(slug)
         if obra is None or caminho not in self._todos(slug, obra["versao"]):
             raise KeyError("Arquivo não encontrado.")
         return {"caminho": caminho, "texto": self._ler(slug, obra["versao"]).get(caminho, "Este arquivo não é de texto. Abra pela pasta.")}
+
+    def bytes_de(self, slug: str, caminho: str) -> bytes | None:
+        with self.trava:
+            obra = self._obra(slug)
+            arquivo = self._todos(slug, obra["versao"]).get(caminho) if obra else None
+            try:
+                return arquivo.read_bytes() if arquivo else None
+            except OSError:
+                return None
 
     def zip(self, slug: str) -> bytes:
         obra = self._obra(slug)
