@@ -29,13 +29,28 @@ onde parou, com o histórico e as razões preservados. Veja
 O aplicativo abre no **caderno**, a tela simples:
 
 1. Crie um projeto e guarde decisões, tarefas, problemas e informações.
-2. Escreva o que quer fazer. O NEXUS escolhe só as anotações do assunto e monta o
-   texto para colar no ChatGPT, no Claude ou em qualquer IA.
-3. Cole a resposta de volta. Ele separa o que vale guardar e avisa quando uma
+2. Escolha Claude ou ChatGPT e pergunte. O NEXUS manda junto só as anotações do assunto.
+3. Troque de IA quando quiser: a conversa é a mesma, e uma confere a resposta da outra.
+4. **Guardar o que vale** separa as decisões e tarefas da resposta e avisa quando uma
    decisão nova troca uma antiga.
 
 **Trazer conversas** abre o ZIP exportado do ChatGPT ou do Claude e faz a mesma
-separação em conversas antigas. Nada disso precisa de chave de API nem de internet.
+separação em conversas antigas.
+
+### Ligar o Claude e o ChatGPT
+
+O NEXUS usa o programa oficial de cada um, com o seu plano e sem chave de API:
+
+| IA | Programa | Plano |
+|---|---|---|
+| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | pago |
+| ChatGPT | [Codex](https://developers.openai.com/codex/quickstart?setup=cli) | qualquer um, com o limite de cada plano |
+
+A tela mostra o comando para instalar e o botão para entrar. O login acontece no site
+oficial; o NEXUS não vê nem guarda senha ou token. As perguntas rodam numa pasta
+vazia, com as ferramentas que mexem no computador desligadas.
+
+**Outra IA** monta o texto para você copiar e colar em qualquer lugar.
 
 O painel com planejador, integrações e gateway continua em **Painel completo**, com
 os mesmos projetos. Com `NEXUS_DESKTOP_AUTH=1` só o painel completo abre.
@@ -43,7 +58,8 @@ os mesmos projetos. Com `NEXUS_DESKTOP_AUTH=1` só o painel completo abre.
 Senhas e chaves digitadas numa anotação são mascaradas antes de ir para o banco;
 telefone e e-mail ficam como a pessoa escreveu.
 
-As regras estão em `agent/caderno.py`, as rotas em `agent/caderno_web.py` e a tela em
+As regras estão em `agent/caderno.py`, a conversa em `agent/conversa.py`, a ligação com
+os programas em `agent/conexoes.py`, as rotas em `agent/caderno_web.py` e a tela em
 `agent/static/caderno.html`.
 
 ## Recursos

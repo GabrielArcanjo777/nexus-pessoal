@@ -60,6 +60,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[build]"
 
+      # Abrir programa, acento e atalho .cmd mudam de um sistema para o outro.
+      - name: Testes do caderno e da conversa
+        run: python -m unittest discover -s tests -p "test_c[ao][dn]*.py" -v
+
       - name: Montar o aplicativo
         run: python scripts/build_app.py
 

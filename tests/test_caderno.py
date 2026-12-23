@@ -193,7 +193,7 @@ class ImportarTest(Base):
                 ler_conversas(caminho)
 
 
-class RotasTest(Base):
+class Servidor(Base):
     def setUp(self):
         super().setUp()
         with mock.patch.dict("os.environ"):
@@ -219,6 +219,8 @@ class RotasTest(Base):
         finally:
             conexao.close()
 
+
+class RotasTest(Servidor):
     def test_caminho_inteiro(self):
         self.assertEqual(self.pedir("POST", "/api/caderno/projetos", {"nome": "Loja"})[0], 200)
         nota = json.loads(self.pedir("POST", "/api/caderno/guardar", {"projeto": "loja", "tipo": "decisao", "texto": "Sinal de 50% no Pix."})[1])["nota"]

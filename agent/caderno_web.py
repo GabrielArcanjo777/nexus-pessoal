@@ -10,11 +10,15 @@ import json
 import re
 import secrets
 import tempfile
+import threading
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import dashboard
 from .caderno import Caderno, ler_conversas, sugerir_da_conversa
+from .conexoes import CONEXOES, Falha, Resposta
+from .conversa import Conversas
 
 PAGINA = Path(__file__).resolve().parent / "static" / "caderno.html"
 PREFIXO = "/api/caderno/"
@@ -40,6 +44,11 @@ def handler(storage, vault=None, **opcoes):
     codigo = opcoes.pop("csrf_token", None) or secrets.token_urlsafe(32)
     completo = dashboard.handler(storage, vault, csrf_token=codigo, **opcoes)
     importadas: dict[str, list] = {}  # só na memória: a conversa inteira não vai para o banco
+    andando: dict[str, Resposta] = {}
+    trava = threading.Lock()
+
+    def conversas(caderno: Caderno) -> Conversas:
+        return Conversas(caderno, andando, trava)
 
     def ler(caderno: Caderno, rota: str, q: dict[str, str]):
         if rota == "projetos":
@@ -48,6 +57,13 @@ def handler(storage, vault=None, **opcoes):
             return {"notas": caderno.notas(q.get("projeto", ""))}
         if rota == "resumo":
             return {"texto": caderno.resumo(q.get("projeto", ""))}
+        if rota == "ias":
+            with ThreadPoolExecutor(len(CONEXOES)) as juntas:
+                return {"ias": list(juntas.map(lambda c: c.situacao(), CONEXOES.values()))}
+        if rota == "conversas":
+            return {"conversas": conversas(caderno).lista(q.get("projeto", ""))}
+        if rota == "ver":
+            return conversas(caderno).ver(q.get("projeto", ""), q.get("id", ""))
         raise _Recusa("Rota não encontrada.", 404)
 
     def escrever(caderno: Caderno, rota: str, d: dict):
@@ -69,11 +85,23 @@ def handler(storage, vault=None, **opcoes):
         if rota == "sugerir":
             return {"sugestoes": caderno.sugerir(slug, d.get("texto"))}
         if rota == "conversa":
-            conversas = importadas.get("atual") or []
+            trazidas = importadas.get("atual") or []
             numero = d.get("numero")
-            if not isinstance(numero, int) or not 0 <= numero < len(conversas):
+            if not isinstance(numero, int) or not 0 <= numero < len(trazidas):
                 raise _Recusa("Escolha o arquivo de novo.", 404)
-            return {"sugestoes": sugerir_da_conversa(caderno, slug, conversas[numero]), "titulo": conversas[numero]["titulo"]}
+            return {"sugestoes": sugerir_da_conversa(caderno, slug, trazidas[numero]), "titulo": trazidas[numero]["titulo"]}
+        if rota == "entrar":
+            conexao = CONEXOES.get(str(d.get("ia")))
+            if conexao is None:
+                raise _Recusa("Escolha o Claude ou o ChatGPT.")
+            conexao.entrar()
+            return {"ok": True}
+        if rota == "perguntar":
+            return conversas(caderno).enviar(slug, str(d.get("ia") or ""), str(d.get("texto") or ""), conversa_id=d.get("id"),
+                                             conferir=bool(d.get("conferir")), repetir=bool(d.get("repetir")),
+                                             com=_lista(d.get("com")), sem=_lista(d.get("sem")))
+        if rota == "parar":
+            return conversas(caderno).parar(slug, str(d.get("id") or ""))
         raise _Recusa("Rota não encontrada.", 404)
 
     class CadernoHandler(completo):
@@ -94,6 +122,8 @@ def handler(storage, vault=None, **opcoes):
                 self._json(acao(Caderno(conexao)))
             except _Recusa as erro:
                 self._json({"error": str(erro)}, erro.status)
+            except Falha as erro:
+                self._json({"error": str(erro)}, 409)
             except KeyError as erro:
                 self._json({"error": str(erro.args[0]) if erro.args else "Não encontrado."}, 404)
             except (ValueError, TypeError) as erro:
