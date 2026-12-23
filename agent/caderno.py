@@ -10,6 +10,7 @@ Usa o mesmo banco e a mesma busca do painel completo. Aqui ficam as regras:
 from __future__ import annotations
 
 import json
+import os
 import re
 import zipfile
 from collections.abc import Iterator
@@ -17,7 +18,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from .aop import project_registry
+from .aop import project_contract_path, project_registry
 from .governance import Redactor
 from .importers.base import iso
 from .importers.pipeline import ImportPipeline
@@ -131,6 +132,23 @@ class Caderno:
     def criar_projeto(self, nome: str, sobre: str = "") -> dict[str, Any]:
         criado = MemoryService(self.storage).create_project(nome, sobre)
         return next(p for p in self.projetos() if p["slug"] == criado["slug"])
+
+    def apagar_projeto(self, slug: str, lixeira: Path) -> None:
+        """Sai da tela e um projeto novo com o mesmo nome começa vazio. O contrato vai para `lixeira`."""
+        self._projeto(slug)
+        contrato = project_contract_path(MemoryService(self.storage).managed_vault, slug)
+        daqui = contrato.is_file()
+        if daqui:
+            lixeira.mkdir(parents=True, exist_ok=True)
+            os.replace(contrato.parent, lixeira / "contrato")
+        for entidade in self.storage.list(scope_prefix=project_scope(slug)):
+            fim = "orphaned" if self._interno(entidade) else "deleted"
+            if entidade.status != fim:
+                self.estado.update(entidade.id, status=fim)
+        # Contrato no cofre da própria pessoa não é nosso para mover: o projeto fica só arquivado.
+        for projeto in project_registry(self.storage):
+            if projeto["slug"] == slug and projeto.get("id"):
+                self.estado.update(projeto["id"], status="orphaned" if daqui else "archived")
 
     def _projeto(self, slug: str) -> dict[str, Any]:
         for projeto in self.projetos():
