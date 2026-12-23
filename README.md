@@ -60,6 +60,11 @@ computador desligadas.
 Windows pela proteção da sua conta (DPAPI), nos outros sistemas num cofre local. Ela não
 volta para a tela, e dá para apagar em **Trocar chave**.
 
+**Em conjunto** põe de 2 a 4 IAs na mesma pergunta. Cada uma responde sem ver as outras, e
+a que você escolher junta tudo numa resposta só, seguindo as decisões do projeto e
+mostrando onde discordaram. Se uma falhar, as outras seguem. Só a resposta juntada entra na
+conversa. Cada pergunta conta no limite de todas.
+
 **Copiar e colar** monta o texto para usar em qualquer outra IA.
 
 O painel com planejador, integrações e gateway continua em **Painel completo**, com

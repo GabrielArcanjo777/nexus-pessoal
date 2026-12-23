@@ -114,6 +114,18 @@ label { display: block; font-weight: 600; margin-bottom: 4px; }
 .modelo label { margin: 0; font-weight: 400; color: var(--apagado); }
 .modelo select { width: auto; max-width: 100%; min-width: 0; min-height: 44px; padding: 6px 10px; }
 .modelo .miudo { margin: 0; }
+.juntas { margin: 0 0 10px; }
+.juntas .quais { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0; padding: 0; border: 0; }
+.juntas .quais label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
+.juntas .quais input { width: 20px; height: 20px; margin: 0; accent-color: var(--fio); }
+.partes { list-style: none; margin: 0; padding: 0; }
+.fala + .partes { margin-top: 10px; }
+.partes li { display: flex; gap: 8px; }
+.partes span { color: var(--apagado); }
+.parte { margin-top: 8px; }
+.parte summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 600; color: var(--ameixa); }
+.parte h4 { margin: 8px 0 4px; font-size: 1rem; }
+.parte .fala { padding: 0 0 0 14px; border-left: 2px solid var(--linha); margin-bottom: 12px; }
 .escolhas { list-style: none; margin: 10px 0 0; padding: 0; }
 .escolhas label { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; margin: 0; padding: 8px 0; line-height: 1.4; border-top: 1px solid var(--linha); cursor: pointer; }
 .escolhas input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--fio); }
@@ -265,6 +277,7 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
     <form id="pedir">
       <h2><label for="pedido">O que você quer fazer agora?</label></h2>
       <fieldset class="ias" id="ias" aria-label="Quem responde"></fieldset>
+      <div class="juntas" id="juntas" hidden></div>
       <div class="ligar" id="ligar" hidden></div>
       <div id="escrever">
         <textarea id="pedido" placeholder="Receber encomenda pelo site e avisar no WhatsApp"></textarea>
@@ -441,20 +454,21 @@ function desenharRede() {
   if (!rede) return;
   if (rede.quais !== notasDaRede()) { rede.trocar(nosDoProjeto()); rede.quais = notasDaRede(); }
   const presas = (contexto?.escolhidas ?? []).map((n) => n.id);
-  rede.marcar(NOME_IA[quem()] ? [...presas, quem()] : presas);
+  rede.marcar([...presas, ...destinos()]);
   const ultima = notas.find((n) => n.id === rede.lida);
   $("legenda").textContent = ultima ? ultima.texto : presas.length ? "" : "Clique nos pontos que vão na próxima pergunta.";
   $("legenda").hidden = !$("legenda").textContent;
 }
 async function clicarNaRede(no) {
   if (no.tipo === "ia") {
+    if (quem() === "juntas") return alternarJunta(no.id, !juntas().quais.includes(no.id));
     marcarIa(no.id); lembrar(no.id, "ia"); trocarIa(); $("pedido").focus();
     return;
   }
   const por = !(contexto?.escolhidas ?? []).some((n) => n.id === no.id);
   rede.lida = no.id;
   await prender(no.id, por);
-  if (por && NOME_IA[quem()]) rede?.perguntar([no.id], quem(), rede.agora(), 1);
+  if (por) for (const ia of destinos()) rede?.perguntar([no.id], ia, rede.agora(), 1);
 }
 
 function ler(nota, motivo) {
@@ -548,6 +562,7 @@ async function baixar() {
 
 /* ------------------------------------------------- conversa com as IAs */
 const NOME_IA = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", deepseek: "DeepSeek", qwen: "Qwen", grok: "Grok", openrouter: "OpenRouter", ollama: "Ollama" };
+const nomeDe = (id) => id === "juntas" ? "Em conjunto" : NOME_IA[id] ?? "NEXUS";
 const quem = () => document.querySelector("[name=ia]:checked")?.value ?? "outra";
 /** Antes da primeira resposta do servidor, as duas de fábrica. */
 const ligadas = () => Object.keys(NOME_IA).filter((id) => Object.keys(ias).length ? ias[id]?.ligada : id === "claude" || id === "chatgpt");
@@ -557,15 +572,48 @@ const outrasIas = (ia) => {
   const falou = (conversa?.mensagens ?? []).map((m) => m.quem).reverse(), vez = (id) => falou.includes(id) ? falou.indexOf(id) : falou.length;
   return prontas().filter((id) => id !== ia).sort((a, b) => vez(a) - vez(b));
 };
+/* Em conjunto: cada uma responde sem ver as outras, e uma junta no fim. */
+const MAX_JUNTAS = 4;
+let escolhaJuntas = null; // { quais: [ids], junta: id }
+function juntas() {
+  if (!escolhaJuntas) try { escolhaJuntas = JSON.parse(lembrar(undefined, "juntas")); } catch { /* começa do zero */ }
+  const boas = prontas(), antes = Array.isArray(escolhaJuntas?.quais) ? escolhaJuntas.quais.filter((id) => boas.includes(id)) : [];
+  const quais = boas.filter((id) => (antes.length ? antes : boas.slice(0, 3)).includes(id)).slice(0, MAX_JUNTAS);
+  return { quais, junta: quais.includes(escolhaJuntas?.junta) ? escolhaJuntas.junta : quais[0] };
+}
+function mudarJuntas(novo) { escolhaJuntas = { ...juntas(), ...novo }; lembrar(JSON.stringify(escolhaJuntas), "juntas"); trocarIa(); }
+function alternarJunta(id, por) {
+  const { quais } = juntas();
+  if (por ? quais.length < MAX_JUNTAS : quais.length > 2) mudarJuntas({ quais: por ? [...quais, id] : quais.filter((q) => q !== id) });
+}
+/** Quem vai receber a próxima pergunta. */
+const destinos = () => quem() === "juntas" ? juntas().quais : NOME_IA[quem()] ? [quem()] : [];
+function desenharJuntas() {
+  const caixa = $("juntas"), boas = prontas(), { quais, junta } = juntas();
+  if (boas.length < 2) { caixa.dataset.marca = ""; caixa.replaceChildren(el("p", { className: "sobre" }, "Ligue pelo menos duas IAs para elas trabalharem juntas.")); return; }
+  const marca = [boas, quais, junta].join("|");
+  if (caixa.dataset.marca === marca) return;
+  caixa.dataset.marca = marca;
+  const foco = document.activeElement?.closest("#juntas") ? document.activeElement.id : "";
+  const grupo = el("fieldset", { className: "quais" }, ...boas.map((id) => {
+    const dentro = quais.includes(id);
+    return el("label", {}, el("input", { type: "checkbox", id: "j-" + id, checked: dentro, disabled: dentro ? quais.length <= 2 : quais.length >= MAX_JUNTAS, onchange: (e) => alternarJunta(id, e.target.checked) }), NOME_IA[id]);
+  }));
+  grupo.setAttribute("aria-label", "Quais trabalham juntas");
+  const fecha = el("select", { id: "junta", onchange: (e) => mudarJuntas({ junta: e.target.value }) }, ...quais.map((id) => el("option", { value: id, selected: id === junta }, NOME_IA[id])));
+  caixa.replaceChildren(grupo, el("div", { className: "modelo" }, el("label", { htmlFor: "junta" }, "Quem junta no final"), fecha),
+    el("p", { className: "sobre" }, "Cada uma responde sem ver a outra, e sai uma resposta só. Conta no limite de todas."));
+  if (foco) document.getElementById(foco)?.focus();
+}
 function marcarIa(id) { (document.querySelector(`[name=ia][value=${id}]`) ?? document.querySelector("[name=ia]")).checked = true; }
 function desenharIas() {
   const antes = document.querySelector("[name=ia]:checked")?.value;
   const marca = ligadas().join();
   if ($("ias").dataset.marca === marca) return;
   $("ias").dataset.marca = marca;
-  $("ias").replaceChildren(...[...ligadas(), "outra"].map((id) => {
+  $("ias").replaceChildren(...[...ligadas(), ...(ligadas().length > 1 ? ["juntas"] : []), "outra"].map((id) => {
     const radio = el("input", { type: "radio", name: "ia", value: id, onchange: () => { lembrar(id, "ia"); trocarIa(); } });
-    return el("label", {}, radio, NOME_IA[id] ?? "Copiar e colar");
+    return el("label", {}, radio, id === "outra" ? "Copiar e colar" : nomeDe(id));
   }), el("button", { type: "button", className: "miudo", onclick: escolherIas }, "Escolher IAs"));
   if (antes) marcarIa(antes);
 }
@@ -601,9 +649,12 @@ async function verIas(primeira) {
 function trocarIa() {
   clearTimeout(espera);
   const ia = ias[quem()], pronta = !ia || ia.estado === "pronto";
-  $("ligar").hidden = pronta; $("escrever").hidden = !pronta;
+  const conjunto = quem() === "juntas";
+  $("juntas").hidden = !conjunto;
+  if (conjunto) desenharJuntas();
+  $("ligar").hidden = pronta; $("escrever").hidden = !pronta || (conjunto && prontas().length < 2);
   $("saida").hidden = quem() !== "outra" || !$("contexto").textContent;
-  $("enviar").textContent = ia ? "Perguntar" : "Montar contexto";
+  $("enviar").textContent = ia || conjunto ? "Perguntar" : "Montar contexto";
   $("conta").textContent = ia?.conta === "chave" ? "Sua conta usa chave de API: cobra por pergunta." : "";
   $("pedir").querySelector(".erro").textContent = "";
   $("linha-modelo").hidden = !pronta || !ia?.modelos?.length;
@@ -690,13 +741,16 @@ function mostrar(dados) {
   if (andando) vigia = setTimeout(acompanhar, 500, dados.id);
 }
 async function acompanhar(id) {
+  const antes = conversa?.andamento?.junta;
   try { if (conversa?.id === id) await verConversa(id); }
   catch (falha) { if (conversa?.id === id) $("pedir").querySelector(".erro").textContent = falha.message; return; }
+  const agora = conversa?.id === id && conversa.andamento;
+  if (agora?.junta && agora.junta !== antes && rede) for (const p of agora.partes) if (p.estado === "pronta" && p.quem !== agora.junta) rede.passar(p.quem, agora.junta, rede.agora());
   if (conversa?.id === id && conversa.andamento?.erro) verIas().catch(() => {});
 }
 async function perguntar(mais) {
   const nova = !conversa;
-  const dados = await pedir("perguntar", { projeto: atual.slug, ia: quem(), id: conversa?.id, com: [...com], sem: [...sem], ...mais });
+  const dados = await pedir("perguntar", { projeto: atual.slug, ia: quem(), id: conversa?.id, com: [...com], sem: [...sem], ...(quem() === "juntas" ? juntas() : {}), ...mais });
   if (mais.texto) $("pedido").value = "";
   if (nova) await listarConversas();
   const usadas = dados.mensagens.at(-1).notas;
@@ -704,7 +758,7 @@ async function perguntar(mais) {
   mostrar(dados);
   contexto = { escolhidas: usadas.map((id) => ({ id, motivo: "" })), fora: [] };
   desenhar();
-  if (rede) { rede.sinais = []; rede.perguntar(usadas, quem(), rede.agora()); }
+  if (rede) { rede.sinais = []; for (const ia of destinos()) rede.perguntar(usadas, ia, rede.agora()); }
   $("mesa").scrollTop = $("mesa").scrollHeight;
 }
 /** Botão dentro da conversa: mostra o erro no mesmo lugar do formulário. */
@@ -740,12 +794,14 @@ function desenharConversa() {
   });
   const ultima = mensagens.at(-1);
   if (andamento && !andamento.fim) {
-    por("andamento", andamento.quem + andamento.texto.length, () => el("li", { className: "chegando" }, el("h3", {}, NOME_IA[andamento.quem]),
+    if (andamento.partes.length) por("andamento", JSON.stringify(andamento), () => el("li", { className: "chegando" }, el("h3", {}, nomeDe("juntas")), andamento.texto ? fala(andamento.texto) : "", trabalhando(andamento)));
+    else por("andamento", andamento.quem + andamento.texto.length, () => el("li", { className: "chegando" }, el("h3", {}, NOME_IA[andamento.quem]),
       andamento.texto ? fala(andamento.texto) : rede ? el("small", {}, "Pensando") : pensando(andamento.quem, mensagens.at(-1)?.notas ?? [])));
   } else if (ultima?.quem === "eu") {
     const erro = andamento?.erro || "Ficou sem resposta.";
     const falhou = andamento?.quem, quais = [...prontas().filter((ia) => ia === falhou), ...outrasIas(falhou).slice(0, 2)];
-    por("falhou", erro + quais, () => el("li", {}, el("h3", {}, NOME_IA[andamento?.quem] ?? "NEXUS"), el("p", { className: "erro", style: "margin:0" }, erro),
+    por("falhou", erro + quais, () => el("li", {}, el("h3", {}, nomeDe(andamento?.quem)), el("p", { className: "erro", style: "margin:0" }, erro),
+      ...(falhou === "juntas" && prontas().length > 1 ? [acao("Tentar de novo", passarPara("juntas", { repetir: true }))] : []),
       ...quais.map((ia) => acao(ia === andamento?.quem ? "Tentar de novo" : "Perguntar para " + artigo(ia), passarPara(ia, { repetir: true })))));
   }
   for (const no of [...lista.children]) if (!vistos.has(no.dataset.chave)) no.remove();
@@ -760,6 +816,10 @@ function pensando(ia, usadas) {
   }).contar([usadas], 2.6).ligar());
   return caixa;
 }
+const ESTADO = { pensando: "pensando", escrevendo: "escrevendo", pronta: "respondeu", falhou: "não respondeu" };
+function trabalhando({ partes, junta }) {
+  return el("ul", { className: "partes" }, ...partes.map((p) => el("li", {}, NOME_IA[p.quem], el("span", {}, junta === p.quem ? "juntando as respostas" : ESTADO[p.estado]))));
+}
 function minha(m) {
   const li = el("li", { className: "eu" }, el("div", { className: "fala" }, m.conferir ? "Confira a última resposta." : m.texto));
   if (m.notas.length) li.append(el("small", {}, m.notas.length === 1 ? "com 1 anotação" : `com ${m.notas.length} anotações`));
@@ -767,11 +827,19 @@ function minha(m) {
 }
 function dela(m, outra) {
   const caixa = el("div", { id: "s-" + m.id });
-  const li = el("li", {}, el("h3", {}, NOME_IA[m.quem]), fala(m.texto));
+  const li = el("li", {}, el("h3", {}, nomeDe(m.quem)), fala(m.texto));
+  if (m.partes.length) {
+    const boas = m.partes.filter((p) => !p.erro && p.texto), nomes = boas.map((p) => NOME_IA[p.quem]);
+    li.append(el("small", {}, m.junta ? `${nomes.join(", ")}. Quem juntou: ${NOME_IA[m.junta]}.` : `Esta é a resposta do ${nomes[0]}. As outras não foram juntadas.`));
+    for (const p of m.partes) if (p.erro) li.append(el("p", { className: "erro" }, p.erro));
+    if (boas.length > 1) li.append(el("details", { className: "parte" }, el("summary", {}, "Ver a resposta de cada uma"),
+      ...boas.flatMap((p) => [el("h4", {}, NOME_IA[p.quem]), fala(p.texto)])));
+    li.append(el("br"));
+  }
   if (m.parada) li.append(el("small", {}, "Você parou aqui."), el("br"));
   li.append(acao("Guardar o que vale", async () => {
     if (caixa.childElementCount) return caixa.replaceChildren();
-    mostrarSugestoes(caixa, (await pedir("sugerir", { projeto: atual.slug, texto: m.texto })).sugestoes, NOME_IA[m.quem], () => {});
+    mostrarSugestoes(caixa, (await pedir("sugerir", { projeto: atual.slug, texto: m.texto })).sugestoes, nomeDe(m.quem), () => {});
   }));
   if (outra) li.append(acao(`Pedir para ${artigo(outra)} conferir`, passarPara(outra, { conferir: true })));
   li.append(caixa);
