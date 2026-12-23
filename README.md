@@ -104,6 +104,9 @@ e Prova e certificação.
 A escolha é por projeto, até 4 de cada vez, e vale em todas as IAs, no Em conjunto, no
 Construir e no copiar e colar. O guia vai como texto junto do pedido: não roda nada.
 
+Muda a resposta? Em 8 pedidos com o mesmo modelo, com a lista do que conferir escrita antes:
+61 de 80 itens sem o guia e 72 de 80 com ele. No Zabbix deu empate, 10 de 10.
+
 Dá para ler cada guia no app, com o link do original, a versão e a licença. Toda segunda, o
 `skills.yml` compara com os originais e abre um PR quando algum muda. Nada entra sem ser lido.
 Para mexer na lista: `scripts/trazer_skills.py`.

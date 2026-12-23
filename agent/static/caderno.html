@@ -723,6 +723,7 @@ async function trocarModelo(modelo) {
   catch (falha) { erroDoPedido().textContent = falha.message; }
 }
 async function escolherIas() {
+  if (!Object.keys(ias).length) try { await verIas(); } catch (falha) { erroDoPedido().textContent = falha.message; return; }
   $("escolher-erro").textContent = "";
   $("escolhas").replaceChildren(...Object.values(ias).map((ia) => {
     const marca = el("input", { type: "checkbox", checked: ia.ligada });
