@@ -150,7 +150,8 @@ def handler(storage, vault=None, **opcoes):
             return conversas(caderno).enviar(slug, str(d.get("ia") or ""), str(d.get("texto") or ""), conversa_id=d.get("id"),
                                              conferir=bool(d.get("conferir")), repetir=bool(d.get("repetir")),
                                              com=_lista(d.get("com")), sem=_lista(d.get("sem")),
-                                             quais=_lista(d.get("quais")), junta=str(d.get("junta") or ""))
+                                             quais=_lista(d.get("quais")), junta=str(d.get("junta") or ""),
+                                             internet=d.get("internet") is True, anotar=d.get("anotar") is True)
         if rota == "parar":
             return conversas(caderno).parar(slug, str(d.get("id") or ""))
         if rota.startswith("obra-"):

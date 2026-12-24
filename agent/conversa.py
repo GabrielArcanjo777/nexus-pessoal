@@ -16,8 +16,8 @@ import threading
 import time
 from typing import Any
 
-from .caderno import Caderno, _titulo
-from .conexoes import Falha, Resposta, so_o_motivo
+from .caderno import ANOTAR, Caderno, _titulo, separar_anotacoes
+from .conexoes import VEZES_COM_INTERNET, Falha, Resposta, so_o_motivo
 from .ias import JUNTAS, NOMES, Ias
 from .models import Entity
 
@@ -81,14 +81,15 @@ class Conversas:
         todas = [m for m in self.storage.list("message", scope=conversa.scope) if m.metadata.get("conversa") == conversa.id]
         return [{"id": m.id, "quem": m.metadata.get("quem", "eu"), "texto": m.body, "modelo": m.metadata.get("modelo", ""),
                  "notas": m.metadata.get("notas", []), "skills": m.metadata.get("skills", []), "conferir": m.body == CONFERIR, "parada": bool(m.metadata.get("parada")),
-                 "partes": m.metadata.get("partes", []), "junta": m.metadata.get("junta", "")}
+                 "partes": m.metadata.get("partes", []), "junta": m.metadata.get("junta", ""),
+                 "guardadas": m.metadata.get("guardadas", []), "trocas": m.metadata.get("trocas", [])}
                 for m in sorted(todas, key=lambda m: m.metadata.get("ordem", 0))]
 
     def ver(self, slug: str, conversa_id: str) -> dict[str, Any]:
         resposta = self.andando.get(self._conversa(slug, conversa_id).id)
         # Lido antes das mensagens: se a resposta terminar no meio, a tela só pergunta mais uma vez.
-        andamento = resposta and {"quem": resposta.quem, "texto": resposta.texto, "fim": resposta.fim, "erro": resposta.erro if resposta.fim else "",
-                                  "junta": resposta.junta, "partes": [{"quem": p.quem, "erro": p.erro, "estado": "falhou" if p.erro and p.fim else "pronta" if p.fim else "escrevendo" if p.texto else "pensando"}
+        andamento = resposta and {"quem": resposta.quem, "texto": separar_anotacoes(resposta.texto)[0], "buscando": resposta.buscando, "fim": resposta.fim, "erro": resposta.erro if resposta.fim else "",
+                                  "junta": resposta.junta, "partes": [{"quem": p.quem, "erro": p.erro, "buscando": p.buscando, "estado": "falhou" if p.erro and p.fim else "pronta" if p.fim else "escrevendo" if p.texto else "pensando"}
                                                                       for p in resposta.partes]}
         return {"id": conversa_id, "mensagens": self.mensagens(slug, conversa_id), "andamento": andamento}
 
@@ -99,11 +100,12 @@ class Conversas:
     # --------------------------------------------------------------- perguntar
     def enviar(self, slug: str, quem: str, texto: str = "", *, conversa_id: str | None = None, conferir: bool = False,
                repetir: bool = False, com: list[str] | None = None, sem: list[str] | None = None,
-               quais: list[str] | None = None, junta: str = "") -> dict[str, Any]:
+               quais: list[str] | None = None, junta: str = "", internet: bool = False, anotar: bool = False) -> dict[str, Any]:
         """Guarda a pergunta e começa a resposta em segundo plano.
 
         `repetir` manda de novo a pergunta que ficou sem resposta, para a mesma IA ou para outra.
         Com `quem="juntas"`, `quais` respondem ao mesmo tempo e `junta` fecha a resposta.
+        `internet` deixa pesquisar quem sabe; `anotar` deixa a IA guardar no projeto o que valer.
         """
         if quem == JUNTAS:
             conexoes = [self.ias.pegar(q) for q in dict.fromkeys(quais or [])]
@@ -131,11 +133,14 @@ class Conversas:
             if len(texto) > MAX_PERGUNTA:
                 raise ValueError("A pergunta é grande demais. Mande em partes.")
             prompt, notas = self.preparar(slug, texto, antes, com=com, sem=sem, assunto=not conferir)
+            if anotar:
+                prompt += "\n" + ANOTAR + "\n"
             if conversa is None:
                 conversa = self.caderno.estado.create("session", _titulo(texto), scope=self._escopo(slug), metadata={"caderno": slug})
             if not repetir:
                 self._dizer(conversa, len(antes), "eu", texto, notas=notas, skills=self.caderno.skills.titulos(slug))
-            resposta = self.andando[conversa.id] = Resposta(quem, partes=[Resposta(c.chave) for c in conexoes] if quem == JUNTAS else [])
+            resposta = self.andando[conversa.id] = Resposta(
+                quem, internet=internet, partes=[Resposta(c.chave, internet=internet) for c in conexoes] if quem == JUNTAS else [])
         threading.Thread(target=self._responder, args=(conexoes, prompt, resposta, conversa.id, len(antes) + 1), daemon=True).start()
         return self.ver(slug, conversa.id)
 
@@ -232,7 +237,7 @@ class Conversas:
             time.sleep(0.05)
             agora = sum(p.fim and not p.erro for p in resposta.partes)
             if agora != prontas:
-                prontas, limite = agora, min(limite, time.monotonic() + ESPERA_ATRASADA[min(agora, 2) - 1])
+                prontas, limite = agora, min(limite, time.monotonic() + ESPERA_ATRASADA[min(agora, 2) - 1] * (VEZES_COM_INTERNET if resposta.internet else 1))
             cansou = resposta.apressada and prontas
             if cansou or time.monotonic() > limite:
                 for conexao, parte in zip(conexoes, resposta.partes, strict=True):
@@ -252,7 +257,7 @@ class Conversas:
         embaralhadas = random.sample(prontas, len(prontas))
         cada, marca, partes, nomes = MAX_PARTES // len(prontas), "resposta-" + secrets.token_hex(4), [], {}
         for numero, (conexao, parte) in enumerate(embaralhadas, 1):
-            texto = parte.texto.strip()
+            texto = separar_anotacoes(parte.texto)[0]
             if len(texto) > cada:  # o começo e o fim dizem mais que o meio
                 texto = f"{texto[:cada * 2 // 3]}\n[... trecho do meio cortado por tamanho ...]\n{texto[-cada // 3:]}"
             nomes[str(numero)] = conexao.nome
@@ -270,14 +275,20 @@ class Conversas:
                 erro = self._juntas(conexoes, prompt, resposta)
             except Exception:  # noqa: BLE001
                 erro = "Algo falhou ao juntar as respostas. Tente de novo."
-            mais = {"junta": resposta.junta, "partes": [{"quem": p.quem, "texto": p.texto.strip()[:200_000], "modelo": p.modelo, "erro": p.erro} for p in resposta.partes]}
+            mais = {"junta": resposta.junta, "partes": [{"quem": p.quem, "texto": separar_anotacoes(p.texto)[0][:200_000], "modelo": p.modelo, "erro": p.erro} for p in resposta.partes]}
         else:
             erro = self._uma(conexoes[0], prompt, resposta)
         try:
             if not erro and resposta.texto.strip():
                 with self.storage.reopen() as banco:
                     outra = Conversas(Caderno(banco), self.andando, self.trava, self.ias)
-                    outra._dizer(banco.get(conversa_id), ordem, resposta.quem, resposta.texto.strip(), modelo=resposta.modelo, parada=resposta.parada, **mais)
+                    conversa = banco.get(conversa_id)
+                    texto, anotadas = separar_anotacoes(resposta.texto)
+                    if anotadas and not resposta.parada:
+                        nome = "As IAs juntas" if resposta.quem == JUNTAS else NOMES.get(resposta.quem, "IA")
+                        guardadas, trocas = outra.caderno.anotar(conversa.metadata["caderno"], anotadas, nome)
+                        mais |= {"guardadas": guardadas, "trocas": trocas}
+                    outra._dizer(conversa, ordem, resposta.quem, texto or "Anotei no projeto.", modelo=resposta.modelo, parada=resposta.parada, **mais)
         except Exception:  # noqa: BLE001
             erro = "A resposta chegou, mas não consegui guardar. Copie antes de sair."
         resposta.erro = erro

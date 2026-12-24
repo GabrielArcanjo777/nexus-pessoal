@@ -93,6 +93,14 @@ uma delas, a chave própria passa na frente.
 senha ou token. As perguntas rodam numa pasta vazia, com as ferramentas que mexem no
 computador desligadas.
 
+**Pesquisar na internet** (Claude e ChatGPT) deixa a IA procurar em sites antes de responder e
+trazer os links. É a pesquisa da própria empresa, só isso: ela continua sem mexer no computador. A pergunta demora mais e gasta
+mais do plano. Lista que vem em tabela sai em **Baixar planilha**.
+
+**Anotar sozinha** deixa a IA guardar no projeto o que a resposta trouxe de novo, e a próxima IA já
+recebe. Mudar uma decisão que existe continua sendo da pessoa: a tela mostra a antiga e pergunta.
+Os dois vêm ligados e dá para desligar embaixo da pergunta.
+
 **Com chave**, o NEXUS confere a chave com a empresa e guarda cifrada, fora do banco: no
 Windows pela proteção da sua conta (DPAPI), nos outros sistemas num cofre local. Ela não
 volta para a tela, e dá para apagar em **Trocar chave**.

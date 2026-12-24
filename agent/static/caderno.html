@@ -217,8 +217,50 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
 .comeco h1 { font: 3rem/1.12 Fio, Arco, sans-serif; margin-bottom: 26px; }
 .comeco input, .comeco textarea { margin-bottom: 14px; }
 
-@media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr); } .mesa { position: static; height: auto; order: -1; } .com-conversa #pedir { position: static; } }
+.jeito { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 4px; }
+.jeito label { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0; font-weight: 400; cursor: pointer; }
+.jeito input { width: 20px; height: 20px; margin: 0; accent-color: var(--fio); }
+
+/* Notebook, ou Windows com zoom de 150% ou mais: a janela tem poucos pixels. Tudo encolhe junto, e as duas colunas ficam. */
+@media (min-width: 721px) and (max-width: 1180px), (min-width: 721px) and (max-height: 640px) {
+  html { font-size: 14px; }
+  body { grid-template-columns: 176px minmax(0, 1fr); }
+  aside { padding: 14px 10px 10px; gap: 2px; }
+  .marca { padding-bottom: 10px; font-size: 1.875rem; }
+  aside button, aside a, .miudo, .modelo select, .modelo input[type=text], .modelo .miudo { min-height: 34px; padding-block: 5px; }
+  main { grid-template-columns: minmax(0, 1fr) minmax(320px, 47%); }
+  .notas { padding: 16px 18px 32px; }
+  .mesa { padding: 16px 16px 24px; }
+  .da-rede { padding: 16px 0 0; gap: 10px; }
+  .da-rede > :not(.rede) { margin-inline: 18px; }
+  h1 { font-size: 1.625rem; } h2 { font-size: 1.1875rem; }
+  .botao { min-height: 36px; padding: 5px 14px; }
+  .modos { margin-top: 6px; } .tipos { margin-top: 12px; }
+  .tipos, .ias { column-gap: 14px; }
+  .ias label, .ias .miudo, .modos button, .tipos label { padding: 4px 0 3px; }
+  .usando { margin: 6px 0; }
+  textarea { min-height: 56px; padding: 7px 10px; }
+  .jeito label { min-height: 30px; } .jeito input { width: 17px; height: 17px; }
+  .fio h3 { padding-top: 16px; } .vazio { margin: 18px 0; }
+  .com-conversa #pedir { bottom: -24px; margin: 0 -16px -24px; padding: 8px 16px 10px; }
+  .com-conversa #pedido { min-height: 44px; height: 44px; }
+  .com-conversa .linha { margin-top: 6px; }
+}
+@media (min-width: 721px) and (max-width: 1180px) and (min-resolution: 1.5dppx), (min-width: 721px) and (max-height: 640px) and (min-resolution: 1.5dppx) { html { font-size: 13px; } }
+@media (min-width: 721px) and (max-height: 640px) {
+  /* Pouca altura: a pergunta vira uma faixa fina e sobra tela para ler a resposta. */
+  .com-conversa .ias { flex-wrap: nowrap; overflow-x: auto; margin: 0; white-space: nowrap; scrollbar-width: none; }
+  .com-conversa #escrever { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; }
+  .com-conversa #escrever > .jeito { grid-row: 2; grid-column: 1 / -1; margin: 0; }
+  .com-conversa #escrever > .linha { grid-row: 1; grid-column: 2; margin: 4px 0 0; }
+  .com-conversa #escrever > :not(#pedido, .jeito, .linha) { grid-column: 1 / -1; margin: 0; }
+  .com-conversa .usando { margin: 4px 0; } .com-conversa .usando .botao { min-height: 30px; padding-block: 2px; }
+}
+@media (min-width: 721px) and (max-height: 640px) { .da-rede .sobre { display: none; } .legenda { padding: 8px 14px 10px; } .comeco form { padding-block: 24px; } .comeco h1 { font-size: 2.25rem; margin-bottom: 14px; } }
 @media (max-width: 720px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  .mesa { position: static; height: auto; order: -1; }
+  .com-conversa #pedir { position: static; }
   .estante { display: flex; flex-direction: column; gap: 10px; }
   .areas { display: none; }
   #skills-area { display: block; flex: none; }
@@ -360,6 +402,7 @@ dialog::backdrop { background: rgb(43 17 64 / .55); }
       <div class="ligar" id="ligar" hidden></div>
       <div id="escrever">
         <textarea id="pedido" placeholder="Receber encomenda pelo site e avisar no WhatsApp"></textarea>
+        <div class="jeito" id="jeito"><label id="linha-internet"><input type="checkbox" id="internet">Pesquisar na internet</label><label><input type="checkbox" id="anotar-so">Anotar sozinha</label></div>
         <div class="linha"><button class="botao" id="enviar">Perguntar</button><button type="button" class="botao leve" id="parar" hidden>Parar</button><small id="conta"></small></div>
         <label class="zero" id="linha-zero" hidden><input type="checkbox" id="do-zero">Começar do zero</label>
         <div class="modelo" id="linha-modelo" hidden><label for="modelo">Modelo</label><select id="modelo"></select><input type="text" id="modelo-busca" list="modelos" aria-label="Modelo" spellcheck="false" hidden><datalist id="modelos"></datalist><button type="button" class="miudo" id="trocar-chave"></button></div>
@@ -481,6 +524,10 @@ async function abrir(projeto) {
   busca.onblur = () => { busca.value = ias[quem()]?.modelo ?? ""; };
   busca.onchange = () => { if (ias[quem()]?.modelos.includes(busca.value)) trocarModelo(busca.value).then(() => $("pedido").focus()); };
   busca.onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
+  for (const id of ["internet", "anotar-so"]) {  // ligados até a pessoa desligar
+    $(id).checked = lembrar(undefined, id) !== "nao";
+    $(id).onchange = () => lembrar($(id).checked ? "sim" : "nao", id);
+  }
   $("trocar-chave").onclick = () => { ias[quem()].estado = "chave"; trocarIa(); $("chave").closest("details")?.setAttribute("open", ""); $("chave").focus(); };
   let certeza = 0;
   $("apagar-conversa").onclick = async () => {
@@ -590,6 +637,10 @@ function editar(nota) {
   if (nota.tipo === "tarefa" || nota.tipo === "problema") {
     botoes.push(el("button", { type: "button", className: "botao leve", onclick: fazer(() => ({ feita: !nota.feita })) }, nota.feita ? "Reabrir" : "Já fiz"));
   }
+  botoes.push(el("button", { type: "button", className: "botao leve", onclick: async () => {
+    if (quem() !== "juntas" && !NOME_IA[quem()]) { marcarIa(prontas()[0] ?? "claude"); trocarIa(); }
+    try { await perguntar({ texto: texto.value }); aberta = null; desenhar(); } catch (falha) { erro.textContent = falha.message; }
+  } }, "Pedir para a IA"));
   botoes.push(apagar, el("button", { type: "button", className: "botao leve", onclick: () => { aberta = null; desenhar(); } }, "Cancelar"));
   caixa.append(texto, el("div", { className: "linha" }, ...botoes), erro);
   return caixa;
@@ -757,6 +808,8 @@ function trocarIa() {
   const ia = ias[quem()], pronta = !ia || ia.estado === "pronto";
   const conjunto = varias(), construir = quem() === "construir";
   $("juntas").hidden = !conjunto;
+  $("jeito").hidden = construir || quem() === "outra";
+  $("linha-internet").hidden = !destinos().some((id) => ias[id]?.pesquisa);
   if (conjunto) desenharJuntas();
   $("ligar").hidden = pronta; $("escrever").hidden = !pronta || (conjunto && prontas().length < 2);
   $("saida").hidden = quem() !== "outra" || !$("contexto").textContent;
@@ -961,16 +1014,18 @@ function mostrar(dados) {
   if (andando) vigia = setTimeout(acompanhar, 500, dados.id);
 }
 async function acompanhar(id) {
-  const antes = conversa?.andamento?.junta;
+  const antes = conversa?.andamento?.junta, slug = atual.slug;
   try { if (conversa?.id === id) await verConversa(id); }
   catch (falha) { if (conversa?.id === id) erroDoPedido().textContent = falha.message; return; }
   const agora = conversa?.id === id && conversa.andamento;
   if (agora?.junta && agora.junta !== antes && rede) for (const p of agora.partes) if (p.estado === "pronta" && p.quem !== agora.junta) rede.passar(p.quem, agora.junta, rede.agora());
+  // O que a IA anotou aparece na lista e na rede assim que a resposta termina.
+  if (atual?.slug === slug && conversa?.id === id && conversa.andamento?.fim && aberta === null) await atualizar().catch(() => {});
   if (conversa?.id === id && conversa.andamento?.erro) verIas().catch(() => {});
 }
 async function perguntar(mais) {
   const nova = !conversa;
-  const dados = await pedir("perguntar", { projeto: atual.slug, ia: quem(), id: conversa?.id, com: [...com], sem: [...sem], ...(quem() === "juntas" ? juntas() : {}), ...mais });
+  const dados = await pedir("perguntar", { projeto: atual.slug, ia: quem(), id: conversa?.id, com: [...com], sem: [...sem], internet: $("internet").checked, anotar: $("anotar-so").checked, ...(quem() === "juntas" ? juntas() : {}), ...mais });
   if (mais.texto) $("pedido").value = "";
   if (nova) await listarConversas();
   const usadas = dados.mensagens.at(-1).notas;
@@ -1016,8 +1071,8 @@ function desenharConversa() {
   const ultima = mensagens.at(-1);
   if (andamento && !andamento.fim) {
     if (andamento.partes.length) por("andamento", JSON.stringify(andamento), () => el("li", { className: "chegando" }, el("h3", {}, nomeDe("juntas")), andamento.texto ? fala(andamento.texto) : "", trabalhando(andamento)));
-    else por("andamento", andamento.quem + andamento.texto.length, () => el("li", { className: "chegando" }, el("h3", {}, NOME_IA[andamento.quem]),
-      andamento.texto ? fala(andamento.texto) : rede ? el("small", {}, "Pensando") : pensando(andamento.quem, mensagens.at(-1)?.notas ?? [])));
+    else por("andamento", andamento.quem + andamento.texto.length + andamento.buscando, () => el("li", { className: "chegando" }, el("h3", {}, NOME_IA[andamento.quem]),
+      andamento.texto ? fala(andamento.texto) : "", andamento.buscando ? el("small", {}, "Pesquisando: " + andamento.buscando) : andamento.texto ? "" : rede ? el("small", {}, "Pensando") : pensando(andamento.quem, mensagens.at(-1)?.notas ?? [])));
   } else if (ultima?.quem === "eu") {
     const erro = andamento?.erro || "Ficou sem resposta.";
     const falhou = andamento?.quem, quais = [...prontas().filter((ia) => ia === falhou), ...outrasIas(falhou).slice(0, 2)];
@@ -1040,7 +1095,7 @@ function pensando(ia, usadas) {
 const ESTADO = { pensando: "pensando", escrevendo: "escrevendo", pronta: "respondeu", falhou: "não respondeu" };
 function trabalhando({ partes, junta }) {
   const faltam = partes.some((p) => p.estado === "pensando" || p.estado === "escrevendo"), chegou = partes.some((p) => p.estado === "pronta");
-  const lista = el("ul", { className: "partes" }, ...partes.map((p) => el("li", {}, NOME_IA[p.quem], el("span", {}, junta === p.quem ? "juntando as respostas" : ESTADO[p.estado]))));
+  const lista = el("ul", { className: "partes" }, ...partes.map((p) => el("li", {}, NOME_IA[p.quem], el("span", {}, junta === p.quem ? "juntando as respostas" : p.buscando && p.estado !== "pronta" && p.estado !== "falhou" ? "pesquisando: " + p.buscando : ESTADO[p.estado]))));
   return el("div", {}, lista, faltam && chegou ? acao("Não esperar as outras", () => pedir("apressar", { projeto: atual.slug, id: conversa.id })) : "");
 }
 function minha(m) {
@@ -1060,18 +1115,35 @@ function dela(m, outra) {
       ...boas.flatMap((p) => [el("h4", {}, NOME_IA[p.quem]), fala(p.texto)])));
     li.append(el("br"));
   }
+  if (m.guardadas.length) li.append(el("small", {}, m.guardadas.length === 1 ? "Anotou 1 coisa no projeto." : `Anotou ${m.guardadas.length} coisas no projeto.`), el("br"));
   if (m.parada) li.append(el("small", {}, "Você parou aqui."), el("br"));
   li.append(acao("Copiar", async (botao) => {
     botao.textContent = (await paraArea(m.texto, li.querySelector(".fala"))) ? "Copiado" : "Aperte Ctrl+C";
     setTimeout(() => { botao.textContent = "Copiar"; }, 2000);
   }));
+  if (li.querySelector(".fala table")) li.append(acao("Baixar planilha", () => planilha(li.querySelector(".fala"))));
   li.append(acao("Guardar o que vale", async () => {
     if (caixa.childElementCount) return caixa.replaceChildren();
     mostrarSugestoes(caixa, (await pedir("sugerir", { projeto: atual.slug, texto: m.texto })).sugestoes, nomeDe(m.quem), () => {});
   }));
   if (outra) li.append(acao(`Pedir para ${artigo(outra)} conferir`, passarPara(outra, { conferir: true })));
   li.append(caixa);
+  // Trocar uma decisão é da pessoa: a IA só mostra. Some quando a antiga já foi trocada.
+  const trocas = m.trocas.filter((t) => notas.some((n) => n.id === t.troca.id));
+  if (trocas.length) mostrarSugestoes(caixa, trocas, nomeDe(m.quem), () => {});
   return li;
+}
+/** As tabelas da resposta num arquivo que o Excel e o Google Planilhas abrem. */
+function planilha(onde) {
+  const celula = (c) => {
+    const links = [...c.querySelectorAll("a")].map((a) => a.href).filter((h) => !c.textContent.includes(h));
+    const texto = [c.textContent.trim(), ...links].filter(Boolean).join(" ");
+    return `"${(/^[=+\-@\t]/.test(texto) ? "'" + texto : texto).replaceAll('"', '""')}"`;  // texto da internet não pode virar fórmula
+  };
+  const linhas = [...onde.querySelectorAll("table")].map((t) => [...t.rows].map((r) => [...r.cells].map(celula).join(";")).join("\r\n"));
+  const link = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + linhas.join("\r\n\r\n")], { type: "text/csv" })), download: atual.slug + ".csv" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 }
 
 /** Markdown das respostas. Monta os elementos um a um: nada do que a IA escreve vira HTML. */

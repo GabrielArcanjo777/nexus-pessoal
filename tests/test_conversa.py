@@ -40,6 +40,10 @@ if nome == "claude":
         diz(type="stream_event", event={{"type": "content_block_delta", "delta": {{"type": "text_delta", "text": parte}}}})
         if modo == "lento": time.sleep(30)
     print("linha que não é JSON", flush=True)
+    if modo == "pesquisa":
+        diz(type="assistant", message={{"model": "claude-x", "content": [{{"type": "tool_use", "name": "WebSearch", "input": {{"query": "estágio remoto"}}}}]}})
+        time.sleep(1)
+        diz(type="result", is_error=False, result=open(os.path.join(casa, "resposta.txt"), encoding="utf-8").read()); sys.exit()
     diz(type="assistant", message={{"model": "claude-x"}})
     diz(type="result", is_error=False, result="Vamos usar Pix ✅")
 else:
@@ -116,6 +120,17 @@ class ProgramaTest(ComProgramas):
         args = self.recebeu("claude")["args"] if not perguntar(CONEXOES["claude"], "oi", Resposta("claude")).erro else []
         self.assertEqual(args[args.index("--tools") + 1], "")
 
+    def test_com_internet_so_a_pesquisa_e_ligada(self):
+        for chave, nome in (("claude", "claude"), ("chatgpt", "codex")):
+            perguntar(CONEXOES[chave], "oi", Resposta(chave, internet=True))
+            recebeu = self.recebeu(nome)
+            self.assertIn("Nunca invente", recebeu["texto"] + " ".join(recebeu["args"]))
+        args = self.recebeu("claude")["args"]
+        self.assertEqual((args[args.index("--tools") + 1], args[args.index("--allowedTools") + 1]), ("WebSearch,WebFetch",) * 2)
+        args = self.recebeu("codex")["args"]
+        self.assertEqual((args[args.index("--web-search") + 1], args[args.index("-s") + 1]), ("live", "read-only"))
+        self.assertIn("shell_tool", args)
+
     def test_erro_vira_frase_que_ajuda(self):
         for chave, nome in (("claude", "claude"), ("chatgpt", "codex")):
             for modo, frase in (("fora", "Entre de novo"), ("limite", "limite do seu plano")):
@@ -145,6 +160,29 @@ class ConversaTest(ComProgramas):
         for parte in ("50% de sinal", "### Eu\nComo cobrar o cliente?", "### Claude\nVamos usar Pix ✅", conversa.CONFERIR):
             self.assertIn(parte, texto)
         self.assertNotIn("foto dos bolos", texto)  # tarefa de outro assunto
+
+    def test_ia_anota_no_projeto_e_a_outra_recebe(self):
+        slug, _ = self.loja()
+        antiga = self.caderno.guardar(slug, "decisao", "Prazo de entrega de 3 dias")
+        self.modo("claude", "pesquisa")
+        (self.bin / "resposta.txt").write_text("Achei 2 vagas.\n\n```nexus\n- Decisão: Só vaga remota de estágio\ntarefa: Mandar o currículo para a Vonex\n"
+                                               "decisao: Prazo de entrega de 5 dias\nqualquer: nada\n```\n", encoding="utf-8")
+        visto = self.conversas.enviar(slug, "claude", "Procure vagas", internet=True, anotar=True)
+        self.assertEqual(self.esperar(slug, visto["id"], lambda v: v["andamento"]["buscando"] or v["andamento"]["fim"])["andamento"]["buscando"], "estágio remoto")
+        visto = self.esperar(slug, visto["id"])
+        self.assertIn("```nexus", self.recebeu("claude")["texto"])
+        ultima = visto["mensagens"][-1]
+        self.assertEqual((ultima["texto"], len(ultima["guardadas"])), ("Achei 2 vagas.", 2))
+        novas = {n["texto"]: (n["tipo"], n["origem"]) for n in self.caderno.notas(slug) if n["id"] in ultima["guardadas"]}
+        self.assertEqual(novas, {"Só vaga remota de estágio": ("decisao", "Claude"), "Mandar o currículo para a Vonex": ("tarefa", "Claude")})
+        # Trocar decisão é da pessoa: a antiga continua valendo e a nova só aparece como sugestão.
+        self.assertEqual([t["troca"]["id"] for t in ultima["trocas"]], [antiga["id"]])
+        self.falar(slug, "chatgpt", "Quais vagas?", conversa_id=visto["id"])
+        self.assertIn("Só vaga remota de estágio", self.recebeu("codex")["texto"])
+        self.assertNotIn("```nexus", self.recebeu("codex")["texto"])  # sem pedir, não anota
+        antes = len(self.caderno.notas(slug))
+        self.assertEqual(self.falar(slug, "claude", "De novo", conversa_id=visto["id"], anotar=True)["mensagens"][-1]["guardadas"], [])
+        self.assertEqual(len(self.caderno.notas(slug)), antes)
 
     def test_claude_e_chatgpt_em_conjunto(self):
         slug, _ = self.loja()
