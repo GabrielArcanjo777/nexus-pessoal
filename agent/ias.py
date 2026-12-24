@@ -351,6 +351,8 @@ class PorApi(Conexao):
         deixaria o botão Parar sem efeito.
         """
         url, segredo, corpo = self._preparar(texto)
+        if resposta.temperatura is not None:
+            (corpo["options"] if "options" in corpo else corpo)["temperature"] = resposta.temperatura
         dona = self.ponte if self.pela_ponte() else self
         resposta.modelo = corpo["model"]
         acordar, cortou, saida = threading.Event(), threading.Event(), {}
@@ -365,9 +367,18 @@ class PorApi(Conexao):
                 except OSError:
                     pass
 
-        def conversar() -> None:
+        def conversar(conexao=conexao) -> None:
             try:
-                saida["motivo"] = self._conversar(conexao, caminho, corpo, segredo, resposta, saida, cortou)
+                try:
+                    saida["motivo"] = self._conversar(conexao, caminho, corpo, segredo, resposta, saida, cortou)
+                except _Recusou as erro:
+                    if "temperature" not in corpo or erro.status not in (400, 422) or "temperature" not in erro.motivo.lower() or cortou.is_set():
+                        raise
+                    # Alguns modelos só aceitam a temperatura deles: responder vale mais que insistir.
+                    corpo.pop("temperature")
+                    conexao.close()
+                    conexao, _ = _conectar(url, 300)
+                    saida["motivo"] = self._conversar(conexao, caminho, corpo, segredo, resposta, saida, cortou)
             except Exception as erro:  # noqa: BLE001 - quem espera decide o que dizer
                 saida["erro"] = erro
             finally:
@@ -603,6 +614,17 @@ class Ias:
             agora = {*self.ligadas(), chave} if ligada else {*self.ligadas()} - {chave}
             self.ajustes.gravar({**self.ajustes.tudo(), "ligadas": [c for c in self.todas if c in agora]})
 
+    def temperatura(self, chave: str) -> float | None:
+        """De 0 a 1, ou None quando a pessoa deixou no padrão da empresa."""
+        valor = self.ajustes.de(chave).get("temperatura")
+        return min(max(float(valor), 0.0), 1.0) if isinstance(valor, (int, float)) and not isinstance(valor, bool) else None
+
+    def esquentar(self, chave: str, valor: Any) -> None:
+        self.pegar(chave)
+        if valor is not None and (isinstance(valor, bool) or not isinstance(valor, (int, float)) or not 0 <= valor <= 1):
+            raise ValueError("A temperatura vai de 0 a 1.")
+        self.ajustes.mudar(chave, temperatura=valor)
+
     def pegar(self, chave: str) -> Conexao:
         conexao = self.todas.get(chave)
         if conexao is None:
@@ -622,7 +644,7 @@ class Ias:
         def ver(conexao: Conexao) -> dict[str, Any]:
             if conexao.chave not in ligadas:
                 return {"chave": conexao.chave, "nome": conexao.nome, "ligada": False, "precisa": conexao.precisa, "estado": ""}
-            return {**conexao.situacao(), "ligada": True}
+            return {**conexao.situacao(), "ligada": True, "temperatura": self.temperatura(conexao.chave), "por_escrito": not isinstance(conexao, PorApi)}
 
         with ThreadPoolExecutor(len(self.todas)) as juntas:
             return list(juntas.map(ver, self.todas.values()))

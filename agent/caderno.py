@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .aop import project_contract_path, project_registry
+from .documentos import Documentos
 from .governance import Redactor
 from .importers.base import iso
 from .importers.pipeline import ImportPipeline
@@ -122,6 +123,7 @@ class Caderno:
         self.estado = StateEngine(storage)
         self.busca = HybridRetriever(storage)
         self.skills = Skills(storage.data_dir)
+        self.documentos = Documentos(storage.data_dir, storage.redactor.redact)
 
     # ---------------------------------------------------------------- projetos
     def projetos(self) -> list[dict[str, Any]]:
@@ -137,6 +139,12 @@ class Caderno:
         criado = MemoryService(self.storage).create_project(nome, sobre)
         return next(p for p in self.projetos() if p["slug"] == criado["slug"])
 
+    def mudar_projeto(self, slug: str, nome: str, sobre: str = "") -> dict[str, Any]:
+        """Troca o nome e a descrição. O endereço interno continua o mesmo, então nada se perde."""
+        self._projeto(slug)
+        MemoryService(self.storage).update_project(slug, name=" ".join(nome.split()), description=sobre.strip(), human=True)
+        return self._projeto(slug)
+
     def apagar_projeto(self, slug: str, lixeira: Path) -> None:
         """Sai da tela e um projeto novo com o mesmo nome começa vazio. O contrato vai para `lixeira`."""
         self._projeto(slug)
@@ -150,6 +158,7 @@ class Caderno:
             if entidade.status != fim:
                 self.estado.update(entidade.id, status=fim)
         self.skills.esquecer(slug)
+        self.documentos.esquecer(slug, lixeira)
         # Contrato no cofre da própria pessoa não é nosso para mover: o projeto fica só arquivado.
         for projeto in project_registry(self.storage):
             if projeto["slug"] == slug and projeto.get("id"):
@@ -333,6 +342,8 @@ class Caderno:
             escolhidas.append({**nota, "motivo": motivo})
 
         guias = self.skills.texto(slug)
+        if documentos := self.documentos.texto(slug):
+            guias += documentos + "\n\n"
         texto = guias + self._texto(projeto, pedido, escolhidas)
         tudo = guias + self._texto(projeto, pedido, notas)
         return {"texto": texto, "tokens": tokens_de(texto), "tokens_tudo": tokens_de(tudo),

@@ -1,6 +1,7 @@
 """Tela simples do NEXUS, servida junto com o painel completo.
 
-`/` é o caderno; `/painel` é o painel completo, sem mudança. As rotas do caderno
+`/` é o caderno. `/painel` é o painel antigo: segue no endereço, para quem usa login, mas não
+aparece no menu. As rotas do caderno
 ficam em `/api/caderno/*` e seguem as mesmas guardas do painel: só esta máquina,
 Host e Origin conhecidos e o código da página em toda escrita.
 """
@@ -20,6 +21,7 @@ from . import dashboard
 from .caderno import Caderno, ler_conversas, sugerir_da_conversa
 from .conexoes import Falha, Resposta, abrir_fora
 from .conversa import Conversas
+from .documentos import MAX_ARQUIVO as MAX_DOCUMENTO
 from .ias import Ias, OpenRouter
 from .obra import Obras
 from .previa import Previas
@@ -71,6 +73,8 @@ def handler(storage, vault=None, **opcoes):
             return {"texto": caderno.resumo(q.get("projeto", ""))}
         if rota == "skills":
             return caderno.skills.lista(caderno._projeto(q.get("projeto", ""))["slug"])
+        if rota == "documentos":
+            return {"documentos": caderno.documentos.lista(caderno._projeto(q.get("projeto", ""))["slug"])}
         if rota == "skill":
             return ver_skill(q.get("id", ""))
         if rota == "ias":
@@ -88,6 +92,8 @@ def handler(storage, vault=None, **opcoes):
         slug = str(d.get("projeto") or "")
         if rota == "projetos":
             return caderno.criar_projeto(str(d.get("nome") or ""), str(d.get("sobre") or ""))
+        if rota == "mudar-projeto":
+            return caderno.mudar_projeto(slug, str(d.get("nome") or ""), str(d.get("sobre") or ""))
         if rota == "apagar-projeto":
             caderno._projeto(slug)
             lixeira = storage.data_dir / "lixeira" / f"{slug}-{datetime.now():%Y%m%d-%H%M%S-%f}"
@@ -100,6 +106,13 @@ def handler(storage, vault=None, **opcoes):
             return {"ok": True}
         if rota == "skills":
             return {"ligadas": caderno.skills.ligar(caderno._projeto(slug)["slug"], _lista(d.get("ids")))}
+        if rota in {"documento-ligar", "documento-apagar"}:
+            slug, ident = caderno._projeto(slug)["slug"], str(d.get("id") or "")
+            caderno.documentos.ligar(slug, ident, d.get("ligado") is True) if rota == "documento-ligar" else caderno.documentos.apagar(slug, ident)
+            return {"documentos": caderno.documentos.lista(slug)}
+        if rota == "temperatura":
+            ias.esquentar(str(d.get("ia")), d.get("valor"))
+            return {"ok": True}
         if rota == "guardar":
             if d.get("conferir"):
                 parecidas = caderno.parecidas(slug, str(d.get("tipo")), str(d.get("texto") or ""))
@@ -252,6 +265,8 @@ def handler(storage, vault=None, **opcoes):
                 return None
             if rota == "importar":
                 return self._importar(int(tamanho))
+            if rota == "documento":
+                return self._documento(int(tamanho), {k: v[-1] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()})
             if int(tamanho) > MAX_JSON:
                 self._json({"error": "Texto grande demais."}, 413)
                 return None
@@ -279,6 +294,30 @@ def handler(storage, vault=None, **opcoes):
                 titulo, texto, status = "Não conectou.", str(erro), 400
             self._send(VOLTA.format(titulo=html.escape(titulo), texto=html.escape(texto)).encode(), "text/html; charset=utf-8", status)
 
+        def _receber(self, tamanho: int, arquivo: Path) -> None:
+            with arquivo.open("wb") as saida:
+                while tamanho > 0:
+                    pedaco = self.rfile.read(min(tamanho, 1 << 20))
+                    if not pedaco:
+                        break
+                    saida.write(pedaco)
+                    tamanho -= len(pedaco)
+
+        def _documento(self, tamanho: int, q: dict[str, str]) -> None:
+            if tamanho > MAX_DOCUMENTO:
+                self.close_connection = True
+                self._json({"error": f"O documento passa de {MAX_DOCUMENTO >> 20} MB."}, 413)
+                return
+            with tempfile.TemporaryDirectory() as pasta:
+                arquivo = Path(pasta) / "documento"
+                self._receber(tamanho, arquivo)
+
+                def guardar(caderno: Caderno):
+                    slug = caderno._projeto(q.get("projeto", ""))["slug"]
+                    caderno.documentos.guardar(slug, q.get("nome", ""), arquivo)
+                    return {"documentos": caderno.documentos.lista(slug)}
+                self._responder(guardar)
+
         def _importar(self, tamanho: int) -> None:
             if tamanho > MAX_ARQUIVO:
                 self.close_connection = True
@@ -286,13 +325,7 @@ def handler(storage, vault=None, **opcoes):
                 return
             with tempfile.TemporaryDirectory() as pasta:
                 arquivo = Path(pasta) / "conversas"
-                with arquivo.open("wb") as saida:
-                    while tamanho > 0:
-                        pedaco = self.rfile.read(min(tamanho, 1 << 20))
-                        if not pedaco:
-                            break
-                        saida.write(pedaco)
-                        tamanho -= len(pedaco)
+                self._receber(tamanho, arquivo)
 
                 def abrir(_caderno):
                     conversas = importadas["atual"] = ler_conversas(arquivo)

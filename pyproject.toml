@@ -13,6 +13,7 @@ authors = [{ name = "Gabriel Arcanjo" }]
 dependencies = [
   "argon2-cffi>=23.1",
   "cryptography>=42",
+  "pypdf>=5",
 ]
 
 [project.optional-dependencies]

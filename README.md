@@ -61,8 +61,8 @@ O aplicativo abre no **caderno**, a tela simples:
 4. **Guardar o que vale** separa as decisões e tarefas da resposta e avisa quando uma
    decisão nova troca uma antiga.
 
-A aba **Rede** mostra o projeto como uma rede neural: cada ponto da entrada é uma
-anotação. Clicar põe ou tira da próxima pergunta, e clicar na IA escolhe quem responde.
+A aba **Rede** mostra o projeto em fios: cada anotação e cada documento solta um feixe, os feixes se
+trançam em volta do NEXUS e saem para a IA. Clicar põe ou tira da próxima pergunta, e clicar na IA escolhe quem responde.
 
 Colar um arquivo de notas em cada pergunta acerta tanto quanto o NEXUS (33 de 34 nos dois).
 O ganho é não ter esse trabalho: juntar, atualizar, colar de novo e levar a conversa junto.
@@ -95,7 +95,8 @@ computador desligadas.
 
 **Pesquisar na internet** (Claude e ChatGPT) deixa a IA procurar em sites antes de responder e
 trazer os links. É a pesquisa da própria empresa, só isso: ela continua sem mexer no computador. A pergunta demora mais e gasta
-mais do plano. Lista que vem em tabela sai em **Baixar planilha**.
+mais do plano. Lista que vem em
+tabela sai em **Baixar planilha**; **Trazer mais** continua a lista, e **Baixar tudo** junta as tabelas da conversa sem repetir.
 
 **Anotar sozinha** deixa a IA guardar no projeto o que a resposta trouxe de novo, e a próxima IA já
 recebe. Mudar uma decisão que existe continua sendo da pessoa: a tela mostra a antiga e pergunta.
@@ -152,10 +153,19 @@ Dá para ler cada guia no app, com o link do original, a versão e a licença. T
 `skills.yml` compara com os originais e abre um PR quando algum muda. Nada entra sem ser lido.
 Para mexer na lista: `scripts/trazer_skills.py`.
 
+### Documentos e temperatura
+
+**Documentos** guarda o texto de PDF, Word, Excel, PowerPoint e arquivos de texto no projeto, e toda IA
+recebe. Dá para soltar o arquivo na janela. Vão até 60 mil letras por pergunta; o que passa é cortado, e
+a tela diz quanto coube. Imagem e PDF escaneado não têm texto para ler.
+
+**Temperatura** vai de exata a criativa, uma para cada IA. Por chave, no OpenRouter e no Ollama é o número
+de verdade. O Claude Code e o Codex não deixam mudar: neles o NEXUS pede por escrito.
+
 **Copiar e colar** monta o texto para usar em qualquer outra IA.
 
-O painel com planejador, integrações e gateway continua em **Painel completo**, com
-os mesmos projetos. Com `NEXUS_DESKTOP_AUTH=1` só o painel completo abre.
+O painel antigo, com planejador, integrações e gateway, saiu do menu e continua no endereço
+`/painel`, com os mesmos projetos. Com `NEXUS_DESKTOP_AUTH=1` só o painel completo abre.
 
 Senhas e chaves digitadas numa anotação são mascaradas antes de ir para o banco;
 telefone e e-mail ficam como a pessoa escreveu.

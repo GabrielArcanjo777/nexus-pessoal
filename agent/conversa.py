@@ -88,7 +88,8 @@ class Conversas:
     def ver(self, slug: str, conversa_id: str) -> dict[str, Any]:
         resposta = self.andando.get(self._conversa(slug, conversa_id).id)
         # Lido antes das mensagens: se a resposta terminar no meio, a tela só pergunta mais uma vez.
-        andamento = resposta and {"quem": resposta.quem, "texto": separar_anotacoes(resposta.texto)[0], "buscando": resposta.buscando, "fim": resposta.fim, "erro": resposta.erro if resposta.fim else "",
+        andamento = resposta and {"quem": resposta.quem, "texto": separar_anotacoes(resposta.texto)[0], "buscando": resposta.buscando,
+                                  "segundos": int(time.monotonic() - resposta.inicio), "fim": resposta.fim, "erro": resposta.erro if resposta.fim else "",
                                   "junta": resposta.junta, "partes": [{"quem": p.quem, "erro": p.erro, "buscando": p.buscando, "estado": "falhou" if p.erro and p.fim else "pronta" if p.fim else "escrevendo" if p.texto else "pensando"}
                                                                       for p in resposta.partes]}
         return {"id": conversa_id, "mensagens": self.mensagens(slug, conversa_id), "andamento": andamento}
@@ -138,9 +139,10 @@ class Conversas:
             if conversa is None:
                 conversa = self.caderno.estado.create("session", _titulo(texto), scope=self._escopo(slug), metadata={"caderno": slug})
             if not repetir:
-                self._dizer(conversa, len(antes), "eu", texto, notas=notas, skills=self.caderno.skills.titulos(slug))
+                self._dizer(conversa, len(antes), "eu", texto, notas=notas, skills=[*self.caderno.skills.titulos(slug), *self.caderno.documentos.nomes(slug)])
             resposta = self.andando[conversa.id] = Resposta(
-                quem, internet=internet, partes=[Resposta(c.chave, internet=internet) for c in conexoes] if quem == JUNTAS else [])
+                quem, internet=internet, temperatura=self.ias.temperatura(quem),
+                partes=[Resposta(c.chave, internet=internet, temperatura=self.ias.temperatura(c.chave)) for c in conexoes] if quem == JUNTAS else [])
         threading.Thread(target=self._responder, args=(conexoes, prompt, resposta, conversa.id, len(antes) + 1), daemon=True).start()
         return self.ver(slug, conversa.id)
 
@@ -154,6 +156,8 @@ class Conversas:
         escolhidas = {n["id"] for n in self.caderno.montar(slug, busca[-4000:], limite=3000, com=com, sem=sem)["escolhidas"]}
         notas = [n for n in self.caderno.notas(slug) if n["id"] in escolhidas]
         partes = [self.caderno.skills.texto(slug) + self.caderno._texto(self.caderno._projeto(slug), "", notas).strip()]
+        if documentos := self.caderno.documentos.texto(slug):
+            partes.append(documentos)
         if antes:
             falas, sobra, cortou = [], MAX_CONVERSA, False
             for mensagem in reversed(antes):

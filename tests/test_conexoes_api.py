@@ -71,6 +71,8 @@ class _Api(BaseHTTPRequestHandler):
         erros = {"sem-credito": (402, "Insufficient Balance"), "limite": (429, "Rate limit reached"), "fora": (401, "Authentication Fails"), "sumiu": (404, "Model not exist"),
                  "grande": (400, "This model's maximum context length is 100 tokens"), "eco": (400, f"campo ruim em {CHAVE}"), "caido": (503, ""),
                  "politica": (404, "No endpoints found matching your data policy (Free model publication)")}
+        if modo == "sem-temperatura" and "temperature" in corpo:
+            return self._json({"error": {"message": "Unsupported parameter: 'temperature'"}}, 400)
         if modo in erros:
             return self._json({"error": {"message": erros[modo][1]}}, erros[modo][0])
         self.send_response(200)
@@ -147,6 +149,21 @@ class ComApi(Base):
                 return visto
             time.sleep(0.025)
         self.fail("A resposta não chegou.")
+
+
+class TemperaturaTest(ComApi):
+    def test_vai_no_pedido_e_o_modelo_que_recusa_responde_sem_ela(self):
+        self.conectar("deepseek", "ollama")
+        for ia, onde in (("deepseek", lambda c: c), ("ollama", lambda c: c["options"])):
+            self.ias.pegar(ia).perguntar("Oi", Resposta(ia))
+            self.assertNotIn("temperature", onde(self.api.pedidos[-1]["corpo"]))
+            self.ias.esquentar(ia, 0.2)
+            self.ias.pegar(ia).perguntar("Oi", Resposta(ia, temperatura=self.ias.temperatura(ia)))
+            self.assertEqual(onde(self.api.pedidos[-1]["corpo"])["temperature"], 0.2)
+        self.api.modo = "sem-temperatura"
+        resposta = self.ias.pegar("deepseek").perguntar("Oi", Resposta("deepseek", temperatura=0.2))
+        self.assertEqual(resposta.texto, "Sinal no Pix ✅")
+        self.assertNotIn("temperature", self.api.pedidos[-1]["corpo"])
 
 
 class ChaveTest(ComApi):
